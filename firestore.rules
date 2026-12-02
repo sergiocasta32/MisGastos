@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Cada usuario solo puede acceder a sus propios gastos.
+    match /users/{uid}/gastos/{gastoId} {
+
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function isValidGasto(g) {
+        return g.keys().hasOnly(['concept', 'amountCents', 'category', 'date', 'createdAt', 'updatedAt'])
+          && g.keys().hasAll(['concept', 'amountCents', 'category', 'date'])
+          && g.concept is string && g.concept.size() > 0 && g.concept.size() <= 100
+          && g.amountCents is int && g.amountCents > 0 && g.amountCents <= 100000000
+          && g.category in ['comida', 'casa', 'transporte', 'ocio', 'salud', 'compras', 'otros']
+          && g.date is string && g.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      }
+
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && isValidGasto(request.resource.data);
+    }
+
+    // Todo lo demás, cerrado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

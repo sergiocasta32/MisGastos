@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mis Gastos · Android</title>
+<style>
+  /* Layout: galería de 3 maquetas de móvil Android (Material 3) en fila que se apila en pantalla estrecha */
+  :root{
+    --bg:#eceef1; --fg:#1a1c1e; --muted:#6b7280; --label:#44474a;
+    /* Material 3 — esquema verde */
+    --m-primary:#2f6d5b; --m-on-primary:#ffffff;
+    --m-surface:#fbfdfb; --m-surface-2:#eef3ef; --m-surface-3:#e4ebe6;
+    --m-outline:#d5ddd7; --m-on-surface:#191c1b; --m-on-surface-var:#404944;
+    --m-sys-bar:#dfe6e1;
+    --cat-comida:#e0813a; --cat-casa:#2f6d5b; --cat-trans:#3a6ea0; --cat-ocio:#8b5ca0; --cat-salud:#c0493d; --cat-compras:#c99a2e;
+    --font:'Roboto',system-ui,-apple-system,sans-serif;
+    --display:'Roboto',var(--font);
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --bg:#15181b; --fg:#e3e3e6; --muted:#9aa2ab; --label:#c3c7cb;
+    --m-primary:#64d8b4; --m-on-primary:#00382a;
+    --m-surface:#191c1b; --m-surface-2:#1e2422; --m-surface-3:#252d29;
+    --m-outline:#3a423d; --m-on-surface:#e1e3e0; --m-on-surface-var:#bfc9c2;
+    --m-sys-bar:#202623;
+    color-scheme:dark;
+  }}
+  :root[data-theme="dark"]{
+    --bg:#15181b; --fg:#e3e3e6; --muted:#9aa2ab; --label:#c3c7cb;
+    --m-primary:#64d8b4; --m-on-primary:#00382a;
+    --m-surface:#191c1b; --m-surface-2:#1e2422; --m-surface-3:#252d29;
+    --m-outline:#3a423d; --m-on-surface:#e1e3e0; --m-on-surface-var:#bfc9c2;
+    --m-sys-bar:#202623;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--fg);font-family:var(--font);line-height:1.4}
+  .wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+  .head{margin-bottom:26px}
+  .head .ey{font-size:.76rem;text-transform:uppercase;letter-spacing:.09em;color:var(--m-primary);font-weight:600}
+  .head h1{font-family:var(--display);font-weight:600;font-size:1.5rem;margin:4px 0 6px;letter-spacing:-.01em}
+  .head p{color:var(--muted);margin:0;max-width:60ch;font-size:.95rem}
+
+  .gallery{display:flex;gap:30px;flex-wrap:wrap;justify-content:center}
+  .frame-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .caption{font-size:.84rem;color:var(--label);font-weight:500}
+
+  /* chasis del teléfono */
+  .phone{width:300px;background:#0c0e0d;border-radius:34px;padding:9px;box-shadow:0 12px 34px rgba(10,20,16,.28),0 2px 8px rgba(0,0,0,.18)}
+  .screen{background:var(--m-surface);border-radius:27px;overflow:hidden;height:620px;display:flex;flex-direction:column;position:relative}
+
+  .status{display:flex;justify-content:space-between;align-items:center;padding:9px 18px 4px;font-size:.72rem;font-weight:600;color:var(--m-on-surface);background:var(--m-surface)}
+  .status .right{display:flex;gap:5px;align-items:center;font-size:.7rem}
+
+  /* app bar */
+  .appbar{display:flex;align-items:center;justify-content:space-between;padding:8px 14px 10px;background:var(--m-surface)}
+  .appbar .title{font-family:var(--display);font-weight:500;font-size:1.3rem}
+  .appbar .acts{display:flex;gap:4px}
+  .appbar .ic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--m-on-surface-var);font-size:1.05rem}
+
+  .body{flex:1;overflow:hidden;background:var(--m-surface);padding:0 14px}
+
+  /* segmented M3 */
+  .seg{display:flex;border:1px solid var(--m-outline);border-radius:99px;overflow:hidden;margin:2px 0 14px}
+  .seg div{flex:1;text-align:center;padding:7px;font-size:.82rem;font-weight:500;color:var(--m-on-surface-var)}
+  .seg div.on{background:var(--m-surface-3);color:var(--m-on-surface)}
+  .seg div.on::before{content:"✓ ";font-size:.75rem}
+
+  /* tarjeta total */
+  .hero{background:var(--m-primary);color:var(--m-on-primary);border-radius:22px;padding:18px 20px;margin-bottom:16px}
+  .hero .cap{font-size:.74rem;opacity:.85;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+  .hero .big{font-family:var(--display);font-size:2.1rem;font-weight:600;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums}
+  .hero .mo{font-size:.82rem;opacity:.9;margin-top:1px}
+
+  .lbl{font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--m-on-surface-var);font-weight:600;margin:2px 0 8px}
+
+  .mov{display:flex;align-items:center;gap:12px;padding:9px 0}
+  .mov .ic{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:1.05rem;color:#fff}
+  .mov .mid{flex:1;min-width:0}
+  .mov .mid .t{font-size:.92rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--m-on-surface)}
+  .mov .mid .d{font-size:.76rem;color:var(--m-on-surface-var)}
+  .mov .amt{font-size:.92rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--m-on-surface)}
+  .divider{height:1px;background:var(--m-outline);opacity:.5;margin:0}
+
+  /* FAB */
+  .fab{position:absolute;right:16px;bottom:18px;background:var(--m-primary);color:var(--m-on-primary);height:54px;border-radius:17px;display:flex;align-items:center;gap:9px;padding:0 20px;font-size:.95rem;font-weight:600;box-shadow:0 4px 12px rgba(47,109,91,.4)}
+  .fab .plus{font-size:1.4rem;line-height:1}
+
+  /* nav bar */
+  .nav{display:flex;background:var(--m-surface-2);padding:7px 4px calc(10px + env(safe-area-inset-bottom,0px))}
+  .nav div{flex:1;text-align:center;font-size:.68rem;color:var(--m-on-surface-var);font-weight:500}
+  .nav div .pill{display:inline-grid;place-items:center;width:54px;height:30px;border-radius:99px;font-size:1.05rem;margin-bottom:2px}
+  .nav div.on .pill{background:var(--m-surface-3);color:var(--m-primary)}
+  .nav div.on{color:var(--m-on-surface)}
+
+  /* barra categorías (pantalla anual) */
+  .catbar{display:flex;align-items:center;gap:10px;padding:8px 0}
+  .catbar .nm{font-size:.86rem;flex:1;color:var(--m-on-surface)}
+  .catbar .track{flex:1.3;height:8px;background:var(--m-surface-3);border-radius:99px;overflow:hidden}
+  .catbar .track i{display:block;height:100%;border-radius:99px}
+  .catbar .pc{font-size:.8rem;font-weight:600;color:var(--m-on-surface-var);width:38px;text-align:right}
+
+  /* pantalla nuevo gasto */
+  .tf{border:1px solid var(--m-outline);border-radius:10px;padding:10px 13px;margin-bottom:13px;position:relative}
+  .tf .k{position:absolute;top:-8px;left:10px;background:var(--m-surface);padding:0 5px;font-size:.72rem;color:var(--m-primary);font-weight:500}
+  .tf .v{font-size:.95rem;color:var(--m-on-surface)}
+  .tf.focus{border-color:var(--m-primary);border-width:2px;padding:9px 12px}
+  .chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px}
+  .chip{border:1px solid var(--m-outline);border-radius:9px;padding:6px 11px;font-size:.8rem;color:var(--m-on-surface-var)}
+  .chip.on{background:var(--m-surface-3);border-color:transparent;color:var(--m-on-surface)}
+  .chip.on::before{content:"✓ ";color:var(--m-primary)}
+  .save{background:var(--m-primary);color:var(--m-on-primary);border-radius:99px;text-align:center;padding:13px;font-weight:600;font-size:.95rem;margin-top:4px}
+  .num{font-family:var(--display);font-size:2.4rem;font-weight:600;color:var(--m-on-surface);text-align:center;margin:6px 0 18px;font-variant-numeric:tabular-nums}
+</style>
+
+<div class="wrap">
+  <div class="head">
+    <div class="ey">Maqueta · App Android nativa</div>
+    <h1>Mis Gastos — versión Android</h1>
+    <p>Mismo app pero con aspecto nativo Material 3: barra de navegación inferior, FAB de Android y tarjetas Material. Tres pantallas de ejemplo para que compares el look con la web.</p>
+  </div>
+
+  <div class="gallery">
+
+    <!-- Pantalla 1: lista mensual -->
+    <div class="frame-wrap">
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span class="right">📶 🔋</span></div>
+        <div class="appbar">
+          <span class="title">Mis Gastos</span>
+          <div class="acts"><span class="ic">🔍</span><span class="ic">⋮</span></div>
+        </div>
+        <div class="body">
+          <div class="seg"><div class="on">Mensual</div><div>Anual</div></div>
+          <div class="hero">
+            <div class="cap">Total · Diciembre</div>
+            <div class="big">1.115,19 €</div>
+            <div class="mo">8 movimientos</div>
+          </div>
+          <div class="lbl">Movimientos</div>
+          <div class="mov"><span class="ic" style="background:var(--cat-casa)">🏠</span><span class="mid"><div class="t">Alquiler</div><div class="d">Hogar · 5 dic</div></span><span class="amt">780,00 €</span></div>
+          <div class="divider"></div>
+          <div class="mov"><span class="ic" style="background:var(--cat-comida)">🍽</span><span class="mid"><div class="t">Compra supermercado</div><div class="d">Comida · 2 dic</div></span><span class="amt">68,40 €</span></div>
+          <div class="divider"></div>
+          <div class="mov"><span class="ic" style="background:var(--cat-compras)">🛍</span><span class="mid"><div class="t">Zapatillas</div><div class="d">Compras · 14 dic</div></span><span class="amt">64,99 €</span></div>
+          <div class="divider"></div>
+          <div class="mov"><span class="ic" style="background:var(--cat-trans)">🚗</span><span class="mid"><div class="t">Gasolina</div><div class="d">Transporte · 3 dic</div></span><span class="amt">55,00 €</span></div>
+        </div>
+        <div class="fab"><span class="plus">+</span>Añadir</div>
+        <div class="nav">
+          <div class="on"><span class="pill">🏠</span>Inicio</div>
+          <div><span class="pill">📊</span>Resumen</div>
+          <div><span class="pill">⚙️</span>Ajustes</div>
+        </div>
+      </div></div>
+      <div class="caption">Lista mensual</div>
+    </div>
+
+    <!-- Pantalla 2: nuevo gasto -->
+    <div class="frame-wrap">
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span class="right">📶 🔋</span></div>
+        <div class="appbar">
+          <span class="title" style="font-size:1.15rem">← Nuevo gasto</span>
+        </div>
+        <div class="body" style="padding-top:14px">
+          <div class="num">34,50 €</div>
+          <div class="tf focus"><span class="k">Concepto</span><span class="v">Cena con amigos</span></div>
+          <div class="tf"><span class="k">Fecha</span><span class="v">8 diciembre 2026</span></div>
+          <div class="lbl" style="margin-top:4px">Categoría</div>
+          <div class="chips">
+            <span class="chip">🍽 Comida</span>
+            <span class="chip">🏠 Hogar</span>
+            <span class="chip">🚗 Transporte</span>
+            <span class="chip on">🎉 Ocio</span>
+            <span class="chip">➕ Salud</span>
+            <span class="chip">🛍 Compras</span>
+          </div>
+          <div class="save">Guardar gasto</div>
+        </div>
+      </div></div>
+      <div class="caption">Añadir gasto</div>
+    </div>
+
+    <!-- Pantalla 3: resumen anual -->
+    <div class="frame-wrap">
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span class="right">📶 🔋</span></div>
+        <div class="appbar">
+          <span class="title">Mis Gastos</span>
+          <div class="acts"><span class="ic">🔍</span><span class="ic">⋮</span></div>
+        </div>
+        <div class="body">
+          <div class="seg"><div>Mensual</div><div class="on">Anual</div></div>
+          <div class="hero">
+            <div class="cap">Total · 2026</div>
+            <div class="big">12.480,65 €</div>
+            <div class="mo">1.040 € / mes de media</div>
+          </div>
+          <div class="lbl">Por categoría</div>
+          <div class="catbar"><span class="nm">🏠 Hogar</span><span class="track"><i style="width:62%;background:var(--cat-casa)"></i></span><span class="pc">62%</span></div>
+          <div class="catbar"><span class="nm">🍽 Comida</span><span class="track"><i style="width:18%;background:var(--cat-comida)"></i></span><span class="pc">18%</span></div>
+          <div class="catbar"><span class="nm">🚗 Transporte</span><span class="track"><i style="width:9%;background:var(--cat-trans)"></i></span><span class="pc">9%</span></div>
+          <div class="catbar"><span class="nm">🎉 Ocio</span><span class="track"><i style="width:6%;background:var(--cat-ocio)"></i></span><span class="pc">6%</span></div>
+          <div class="catbar"><span class="nm">🛍 Compras</span><span class="track"><i style="width:5%;background:var(--cat-compras)"></i></span><span class="pc">5%</span></div>
+        </div>
+        <div class="nav">
+          <div><span class="pill">🏠</span>Inicio</div>
+          <div class="on"><span class="pill">📊</span>Resumen</div>
+          <div><span class="pill">⚙️</span>Ajustes</div>
+        </div>
+      </div></div>
+      <div class="caption">Resumen anual</div>
+    </div>
+
+  </div>
+</div>
+
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&display=swap">
+
+</html>

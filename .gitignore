@@ -1,0 +1,41 @@
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.idea/
+.vscode/
+*.iml
+
+# Node (por si se usa npx/serve)
+node_modules/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+android/.externalNativeBuild/
+android/.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Firebase Android (no secreto, pero cada uno usa el suyo)
+android/app/google-services.json
+
+# Nunca subir credenciales de servidor
+*service-account*.json
+*firebase-adminsdk*.json
+.env
+
+# Firebase CLI (logs y caché locales)
+firebase-debug.log*
+firestore-debug.log*
+.firebase/
+
+# Volcados de errores de herramientas en Windows
+*.stackdump
