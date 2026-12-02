@@ -1,0 +1,87 @@
+// Acceso a datos: users/{uid}/gastos. Es el "repositorio" de la web.
+//
+// Ojo con las escrituras: con la caché offline, setDoc/updateDoc/deleteDoc/commit
+// aplican el cambio en local al instante (onSnapshot lo ve ya), pero su promesa
+// solo se resuelve cuando el SERVIDOR lo confirma. Sin conexión no se resuelve
+// hasta volver a tenerla. Por eso la UI no espera a estas promesas: solo las usa
+// para avisar si el servidor rechaza la escritura.
+import {
+  collection, db, deleteDoc, doc, getDocs, onSnapshot, query,
+  serverTimestamp, setDoc, updateDoc, where, writeBatch,
+} from './firebase.js';
+
+const gastosRef = (uid) => collection(db, 'users', uid, 'gastos');
+
+function toGasto(snapshot) {
+  // 'estimate': mientras el serverTimestamp está pendiente, usa la hora local.
+  const data = snapshot.data({ serverTimestamps: 'estimate' });
+  return {
+    id: snapshot.id,
+    concept: data.concept,
+    amountCents: data.amountCents,
+    category: data.category,
+    date: data.date,
+    createdMs: data.createdAt?.toMillis() ?? Date.now(),
+    pending: snapshot.metadata.hasPendingWrites,
+  };
+}
+
+/**
+ * Escucha en tiempo real los gastos con date en [start, end).
+ * Devuelve la función para dejar de escuchar (hay que llamarla al cambiar de periodo).
+ */
+export function watchGastos(uid, { start, end }, onData, onError) {
+  const q = query(gastosRef(uid), where('date', '>=', start), where('date', '<', end));
+  return onSnapshot(
+    q,
+    { includeMetadataChanges: true }, // para enterarnos de cuándo se sincroniza lo pendiente
+    (snap) => onData(snap.docs.map(toGasto)),
+    onError,
+  );
+}
+
+export function createGasto(uid, gasto) {
+  return setDoc(doc(gastosRef(uid)), {
+    ...gasto,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export function updateGasto(uid, id, gasto) {
+  return updateDoc(doc(gastosRef(uid), id), { ...gasto, updatedAt: serverTimestamp() });
+}
+
+export function deleteGasto(uid, id) {
+  return deleteDoc(doc(gastosRef(uid), id));
+}
+
+/** Todos los gastos del usuario, en el formato del modelo (sin timestamps). */
+export async function exportGastos(uid) {
+  const snap = await getDocs(gastosRef(uid));
+  return snap.docs
+    .map((d) => {
+      const { concept, amountCents, category, date } = d.data();
+      return { id: d.id, concept, amountCents, category, date };
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const BATCH_LIMIT = 500; // máximo de operaciones por batch en Firestore
+
+/**
+ * Escribe gastos ya normalizados ({ id, data }) con batches.
+ * Con id → set sobre ese documento (reimportar no duplica). Sin id → documento nuevo.
+ */
+export function importGastos(uid, items) {
+  const commits = [];
+  for (let i = 0; i < items.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const { id, data } of items.slice(i, i + BATCH_LIMIT)) {
+      const ref = id ? doc(gastosRef(uid), id) : doc(gastosRef(uid));
+      batch.set(ref, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    }
+    commits.push(batch.commit());
+  }
+  return Promise.all(commits);
+}

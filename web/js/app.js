@@ -1,0 +1,194 @@
+// Orquestador: estado de la app + conexión entre la UI y los datos.
+import { signInWithGoogle, signOutUser, watchAuth } from './auth.js';
+import {
+  createGasto, deleteGasto, exportGastos, importGastos, updateGasto, watchGastos,
+} from './db.js';
+import { normalizeImported, parseIsoDate, periodRange } from './model.js';
+import * as ui from './ui.js';
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  user: null,
+  view: 'month', // 'month' | 'year'
+  cur: new Date(), // cualquier día dentro del periodo visible
+  gastos: [],
+  loading: true,
+  unsubscribe: null, // para dejar de escuchar el periodo anterior
+};
+
+const render = () => ui.render(state);
+
+const reportError = (message) => (error) => {
+  console.error(error);
+  ui.toast(message);
+};
+
+// ---------- Sesión ----------
+
+watchAuth((user) => {
+  stopListening();
+  state.user = user;
+  ui.showScreen(user ? 'in' : 'out');
+  if (user) listenToPeriod();
+});
+
+$('loginBtn').onclick = () => {
+  signInWithGoogle().catch((error) => {
+    if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') return;
+    reportError(error.code === 'auth/unauthorized-domain'
+      ? 'Este dominio no está autorizado en Firebase Authentication'
+      : 'No se pudo iniciar sesión')(error);
+  });
+};
+
+$('logoutBtn').onclick = () => {
+  ui.closeMenu();
+  signOutUser().catch(reportError('No se pudo cerrar sesión'));
+};
+
+// ---------- Escucha del periodo visible ----------
+
+function stopListening() {
+  state.unsubscribe?.();
+  state.unsubscribe = null;
+}
+
+function listenToPeriod() {
+  stopListening();
+  state.gastos = [];
+  state.loading = true;
+  render();
+  state.unsubscribe = watchGastos(
+    state.user.uid,
+    periodRange(state.view, state.cur),
+    (gastos) => {
+      state.gastos = gastos;
+      state.loading = false;
+      render();
+    },
+    (error) => {
+      state.loading = false;
+      render();
+      reportError('No se pudieron cargar los gastos')(error);
+    },
+  );
+}
+
+function goToPeriodOf(date) {
+  const same = periodRange(state.view, date).start === periodRange(state.view, state.cur).start;
+  state.cur = date;
+  if (!same) listenToPeriod();
+}
+
+// Siempre al día 1: con setMonth() un 31 de marzo "menos un mes" daría 3 de marzo.
+function shiftPeriod(step) {
+  const y = state.cur.getFullYear();
+  const m = state.cur.getMonth();
+  state.cur = state.view === 'month' ? new Date(y, m + step, 1) : new Date(y + step, m, 1);
+  listenToPeriod();
+}
+
+$('prev').onclick = () => shiftPeriod(-1);
+$('next').onclick = () => shiftPeriod(1);
+document.querySelectorAll('.seg button').forEach((btn) => {
+  btn.onclick = () => {
+    if (state.view === btn.dataset.view) return;
+    state.view = btn.dataset.view;
+    listenToPeriod();
+  };
+});
+
+// ---------- Tema claro/oscuro (preferencia guardada en el dispositivo) ----------
+
+$('themeBtn').onclick = () => {
+  const root = document.documentElement;
+  const isDark = root.dataset.theme === 'dark'
+    || (!root.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+  root.dataset.theme = isDark ? 'light' : 'dark';
+  try { localStorage.setItem('misgastos_theme', root.dataset.theme); } catch { /* sin almacenamiento */ }
+};
+
+// ---------- Añadir / editar / borrar ----------
+
+$('addBtn').onclick = () => ui.openSheet();
+$('cancelBtn').onclick = ui.closeSheet;
+$('sheetBg').onclick = (e) => { if (e.target === e.currentTarget) ui.closeSheet(); };
+
+$('saveBtn').onclick = () => {
+  const result = ui.readSheet();
+  if (!result) return;
+  const { id, gasto } = result;
+  const write = id ? updateGasto(state.user.uid, id, gasto) : createGasto(state.user.uid, gasto);
+  write.catch(reportError('El servidor rechazó el gasto. No se ha guardado.'));
+  ui.closeSheet();
+  goToPeriodOf(parseIsoDate(gasto.date)); // como el prototipo: salta al periodo del gasto
+};
+
+function confirmAndDelete(id) {
+  const gasto = state.gastos.find((g) => g.id === id);
+  if (!gasto || !confirm(`¿Borrar «${gasto.concept}»?`)) return false;
+  deleteGasto(state.user.uid, id).catch(reportError('No se pudo borrar el gasto'));
+  return true;
+}
+
+$('deleteBtn').onclick = () => {
+  if (confirmAndDelete(ui.editingGastoId())) ui.closeSheet();
+};
+
+// Delegación: un único listener en la lista en vez de uno por fila.
+$('movs').onclick = (e) => {
+  const del = e.target.closest('.del');
+  if (del) { confirmAndDelete(del.dataset.id); return; }
+  const row = e.target.closest('.mov');
+  if (row) ui.openSheet(state.gastos.find((g) => g.id === row.dataset.id));
+};
+$('movs').onkeydown = (e) => {
+  const row = e.target.closest('.mov');
+  if (row && e.key === 'Enter') ui.openSheet(state.gastos.find((g) => g.id === row.dataset.id));
+};
+
+// ---------- Menú: exportar / importar ----------
+
+$('menuBtn').onclick = () => {
+  ui.openMenu(state.user.email);
+  ui.setDataBox('Cargando…');
+  exportGastos(state.user.uid)
+    .then((gastos) => ui.setDataBox(JSON.stringify(gastos, null, 2)))
+    .catch((error) => {
+      ui.setDataBox('');
+      reportError('No se pudieron exportar los datos')(error);
+    });
+};
+$('closeMenuBtn').onclick = ui.closeMenu;
+$('menuBg').onclick = (e) => { if (e.target === e.currentTarget) ui.closeMenu(); };
+
+$('copyBtn').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(ui.getDataBox());
+    ui.flashButton('copyBtn', '¡Copiado!', 1200);
+  } catch {
+    $('dataBox').select();
+  }
+};
+
+$('loadBtn').onclick = () => {
+  let parsed;
+  try { parsed = JSON.parse(ui.getDataBox()); } catch { parsed = null; }
+  const list = Array.isArray(parsed) ? parsed : null;
+  if (!list) { ui.flashButton('loadBtn', 'JSON no válido'); return; }
+
+  const items = list.map(normalizeImported).filter(Boolean);
+  if (!items.length) { ui.flashButton('loadBtn', 'Nada que importar'); return; }
+
+  importGastos(state.user.uid, items).catch(reportError('Error al importar en Firestore'));
+  const skipped = list.length - items.length;
+  ui.closeMenu();
+  ui.toast(`Importados ${items.length} gastos${skipped ? ` · ${skipped} descartados por no ser válidos` : ''}`);
+};
+
+// ---------- PWA ----------
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch((error) => console.error('SW', error));
+}
