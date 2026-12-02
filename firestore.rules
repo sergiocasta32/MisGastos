@@ -3,11 +3,19 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Cada usuario solo puede acceder a sus propios gastos.
+    // Cada usuario solo puede acceder a sus propios gastos,
+    // y solo las cuentas de la lista pueden escribir (app de uso personal).
     match /users/{uid}/gastos/{gastoId} {
 
       function isOwner() {
         return request.auth != null && request.auth.uid == uid;
+      }
+
+      // uids autorizados a crear, editar y borrar (Authentication → Usuarios).
+      // Para abrir la app a cualquiera, haz que devuelva true; para dar acceso
+      // a otra persona, añade su uid a la lista. Luego: firebase deploy --only firestore:rules
+      function canWrite() {
+        return request.auth.uid in ['sE0C2kFdC1OZaKWKdVWrrQelvEf1'];
       }
 
       function isValidGasto(g) {
@@ -19,8 +27,9 @@ service cloud.firestore {
           && g.date is string && g.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
       }
 
-      allow read, delete: if isOwner();
-      allow create, update: if isOwner() && isValidGasto(request.resource.data);
+      allow read: if isOwner();
+      allow delete: if isOwner() && canWrite();
+      allow create, update: if isOwner() && canWrite() && isValidGasto(request.resource.data);
     }
 
     // Todo lo demás, cerrado.

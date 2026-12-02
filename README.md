@@ -2,7 +2,7 @@
 
 App personal de control de gastos mensuales y anuales, con **un único backend Firebase compartido por dos clientes**: una PWA web y una app Android nativa. Un gasto creado en el móvil aparece en la web al instante, y al revés.
 
-**Demo:** https://sergiocasta32.github.io/MisGastos/ (requiere iniciar sesión con Google; cada usuario solo ve sus propios datos).
+**Demo:** https://sergiocasta32.github.io/MisGastos/ (requiere iniciar sesión con Google). Es una app de uso personal: cualquiera puede entrar, pero solo las cuentas autorizadas en las reglas pueden guardar gastos.
 
 | Cliente | Estado |
 |---|---|
@@ -42,7 +42,7 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
 └─────────────────────────────────────────────────────┘
 ```
 
-- **Sin backend propio**: los clientes hablan directamente con Firestore. La seguridad la garantizan las [reglas de Firestore](firestore.rules): cada usuario solo puede leer y escribir bajo su propio `uid`, y se validan tipos, rangos y categorías en el servidor.
+- **Sin backend propio**: los clientes hablan directamente con Firestore. La seguridad la garantizan las [reglas de Firestore](firestore.rules): cada usuario solo puede acceder a su propio `uid`, solo las cuentas de una lista blanca (`canWrite()`) pueden escribir, y se validan tipos, rangos y categorías en el servidor.
 - **Modelo compartido** por los dos clientes:
 
   | Campo | Tipo | Notas |
@@ -112,9 +112,10 @@ La config de `web/js/firebase-config.js` **no es secreta** (identifica el proyec
 4. Crea Firestore (la ubicación no se puede cambiar después):
    `firebase firestore:databases:create "(default)" --location europe-southwest1 -P <tu-id>`
    Si da un error 403, habilita la *Cloud Firestore API* en Google Cloud Console y reintenta.
-5. Cambia el proyecto en `.firebaserc` y despliega las reglas: `firebase deploy --only firestore:rules`.
-6. En la consola de Firebase → **Authentication** → **Método de inicio de sesión** → habilita **Google**.
-7. Si publicas la web, añade tu dominio en **Authentication → Configuración → Dominios autorizados**.
+5. En la consola de Firebase → **Authentication** → **Método de inicio de sesión** → habilita **Google**.
+6. Arranca la web, entra con tu cuenta y copia tu **UID** de **Authentication → Usuarios**. Ponlo en `canWrite()` de `firestore.rules` (o haz que devuelva `true` para permitir escribir a cualquier usuario, cada uno en su espacio).
+7. Cambia el proyecto en `.firebaserc` y despliega las reglas: `firebase deploy --only firestore:rules`.
+8. Si publicas la web, añade tu dominio en **Authentication → Configuración → Dominios autorizados**.
 
 Guía paso a paso desde la consola web: [docs/SETUP_FIREBASE.md](docs/SETUP_FIREBASE.md).
 
