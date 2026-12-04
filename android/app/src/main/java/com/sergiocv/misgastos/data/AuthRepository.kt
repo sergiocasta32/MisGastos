@@ -31,6 +31,10 @@ class AuthRepository(
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 
+    /** uid del usuario con sesión en este momento, o null si no hay sesión. */
+    val currentUid: String?
+        get() = auth.currentUser?.uid
+
     /**
      * Muestra la ventana de Google para elegir cuenta y entra en Firebase con ella.
      * Necesita el Context de una Activity (la ventana se dibuja encima).

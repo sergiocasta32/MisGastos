@@ -1,7 +1,9 @@
 package com.sergiocv.misgastos.ui.gastos
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.ViewMode
 
 /** Conecta la pantalla principal con su ViewModel (estado + avisos del Snackbar). */
@@ -62,8 +66,19 @@ fun GastosRoute(
         snackbarHostState = snackbarHostState,
         onModeChange = viewModel::setMode,
         onShift = viewModel::shiftPeriod,
+        onAdd = viewModel::openNew,
+        onEdit = viewModel::openEdit,
         onSignOut = onSignOut,
     )
+
+    state.editing?.let { editor ->
+        GastoSheet(
+            editor = editor,
+            onSave = viewModel::save,
+            onDelete = viewModel::delete,
+            onDismiss = viewModel::closeEditor,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,6 +89,8 @@ fun GastosScreen(
     snackbarHostState: SnackbarHostState,
     onModeChange: (ViewMode) -> Unit,
     onShift: (Int) -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (Gasto) -> Unit,
     onSignOut: () -> Unit,
 ) {
     Scaffold(
@@ -84,6 +101,13 @@ fun GastosScreen(
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onAdd,
+                icon = { Text("+", fontSize = 22.sp) },
+                text = { Text("Añadir") },
+            )
+        },
     ) { innerPadding ->
         val summary = state.summary
         LazyColumn(
@@ -91,6 +115,8 @@ fun GastosScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp),
+            // Hueco al final para que el botón Añadir no tape el último movimiento.
+            contentPadding = PaddingValues(bottom = 88.dp),
         ) {
             item(key = "mode") {
                 ModeSelector(selected = state.period.mode, onModeChange = onModeChange)
@@ -131,7 +157,9 @@ fun GastosScreen(
                     )
                 }
             } else {
-                items(summary.items, key = { it.id }) { GastoRow(it) }
+                items(summary.items, key = { it.id }) { gasto ->
+                    GastoRow(gasto, Modifier.clickable { onEdit(gasto) })
+                }
             }
         }
     }

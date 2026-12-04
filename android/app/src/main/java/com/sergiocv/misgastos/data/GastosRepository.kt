@@ -1,11 +1,14 @@
 package com.sergiocv.misgastos.data
 
+import com.google.android.gms.tasks.Task
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
 import com.sergiocv.misgastos.model.Gasto
+import com.sergiocv.misgastos.model.GastoInput
 import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.toIso
 import kotlinx.coroutines.channels.awaitClose
@@ -39,6 +42,28 @@ class GastosRepository(private val firestore: FirebaseFirestore) {
             }
         awaitClose { registration.remove() }
     }
+
+    /*
+     * Escrituras: igual que web/js/db.js. Devuelven la Task sin esperarla: Firestore aplica el
+     * cambio en la caché al momento (la lista se actualiza sola) y lo envía al servidor cuando
+     * puede. La Task solo termina cuando el servidor lo acepta o lo rechaza.
+     */
+
+    /** Gasto nuevo con id generado por Firestore. */
+    fun create(uid: String, input: GastoInput): Task<Void> =
+        gastosOf(uid).document().set(
+            input.toFields() + mapOf(
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+        )
+
+    /** Cambia los campos del gasto; `createdAt` no se toca. */
+    fun update(uid: String, id: String, input: GastoInput): Task<Void> =
+        gastosOf(uid).document(id).update(input.toFields() + ("updatedAt" to FieldValue.serverTimestamp()))
+
+    fun delete(uid: String, id: String): Task<Void> =
+        gastosOf(uid).document(id).delete()
 
     private fun DocumentSnapshot.toGasto(): Gasto? {
         val fields = data ?: return null

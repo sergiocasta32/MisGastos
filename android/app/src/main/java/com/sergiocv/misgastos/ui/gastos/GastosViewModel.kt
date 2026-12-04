@@ -9,8 +9,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sergiocv.misgastos.MisGastosApplication
 import com.sergiocv.misgastos.data.AuthRepository
 import com.sergiocv.misgastos.data.GastosRepository
+import com.sergiocv.misgastos.model.Category
+import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.ViewMode
+import com.sergiocv.misgastos.model.buildGastoInput
 import com.sergiocv.misgastos.model.summarize
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -33,7 +36,7 @@ import java.time.LocalDate
 /** Pantalla principal: periodo visible y gastos de ese periodo en tiempo real. */
 class GastosViewModel(
     private val gastos: GastosRepository,
-    auth: AuthRepository,
+    private val auth: AuthRepository,
 ) : ViewModel() {
 
     /**
@@ -45,6 +48,9 @@ class GastosViewModel(
     }
 
     private val selection = MutableStateFlow(Selection(ViewMode.MONTH, LocalDate.now().withDayOfMonth(1)))
+
+    /** Hoja de añadir/editar abierta (null = cerrada). */
+    private val editor = MutableStateFlow<EditorState?>(null)
 
     private val messageChannel = Channel<String>(Channel.BUFFERED)
 
@@ -59,6 +65,7 @@ class GastosViewModel(
         ) { uid, period -> uid to period }
             // Cada vez que cambia el usuario o el periodo, cancela la escucha anterior y empieza otra.
             .flatMapLatest { (uid, period) -> watchPeriod(uid, period) }
+            .combine(editor) { state, editing -> state.copy(editing = editing) }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -78,6 +85,53 @@ class GastosViewModel(
             }
             it.copy(month = month)
         }
+    }
+
+    fun openNew() {
+        editor.value = EditorState(gasto = null)
+    }
+
+    fun openEdit(gasto: Gasto) {
+        editor.value = EditorState(gasto)
+    }
+
+    fun closeEditor() {
+        editor.value = null
+    }
+
+    /**
+     * Guarda el gasto de la hoja. Devuelve false (y no cierra la hoja) si el importe no es válido.
+     * No espera al servidor: cierra la hoja al momento y, si luego el servidor lo rechaza,
+     * avisa con un Snackbar. Salta al periodo de la fecha del gasto, como la web.
+     */
+    fun save(conceptText: String, amountText: String, category: Category, date: LocalDate): Boolean {
+        val input = buildGastoInput(conceptText, amountText, category, date) ?: return false
+        val uid = auth.currentUid ?: return false
+        val editing = editor.value?.gasto
+
+        val write = if (editing == null) {
+            gastos.create(uid, input)
+        } else {
+            gastos.update(uid, editing.id, input)
+        }
+        write.addOnFailureListener { error ->
+            Log.w(TAG, "Saving expense failed", error)
+            messageChannel.trySend("El servidor rechazó el gasto. No se ha guardado.")
+        }
+
+        editor.value = null
+        selection.update { it.copy(month = input.date.withDayOfMonth(1)) }
+        return true
+    }
+
+    /** Borra el gasto sin esperar al servidor y cierra la hoja. */
+    fun delete(gasto: Gasto) {
+        val uid = auth.currentUid ?: return
+        gastos.delete(uid, gasto.id).addOnFailureListener { error ->
+            Log.w(TAG, "Deleting expense failed", error)
+            messageChannel.trySend("No se pudo borrar el gasto")
+        }
+        editor.value = null
     }
 
     private fun watchPeriod(uid: String?, period: Period): Flow<GastosUiState> {
