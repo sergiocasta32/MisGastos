@@ -17,7 +17,10 @@ import com.sergiocv.misgastos.ui.gastos.GastosRoute
 
 /** Raíz de la app: decide qué pantalla se ve según la sesión. */
 @Composable
-fun MisGastosApp(authViewModel: AuthViewModel = viewModel(factory = AuthViewModel.Factory)) {
+fun MisGastosApp(
+    onToggleTheme: () -> Unit,
+    authViewModel: AuthViewModel = viewModel(factory = AuthViewModel.Factory),
+) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     // Dentro de setContent, LocalContext es la Activity: la ventana de Google la necesita.
     val context = LocalContext.current
@@ -32,6 +35,7 @@ fun MisGastosApp(authViewModel: AuthViewModel = viewModel(factory = AuthViewMode
         )
         is AuthUiState.SignedIn -> GastosRoute(
             email = state.email,
+            onToggleTheme = onToggleTheme,
             onSignOut = { authViewModel.signOut(context) },
         )
     }

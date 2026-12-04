@@ -8,6 +8,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
 import com.sergiocv.misgastos.data.AuthRepository
 import com.sergiocv.misgastos.data.GastosRepository
+import com.sergiocv.misgastos.data.ThemeRepository
+import com.sergiocv.misgastos.data.settingsDataStore
 
 /**
  * Inyección de dependencias manual: el único sitio que crea los objetos "caros"
@@ -27,4 +29,6 @@ class AppContainer(context: Context) {
     )
 
     val gastosRepository = GastosRepository(firestore)
+
+    val themeRepository = ThemeRepository(context.settingsDataStore)
 }

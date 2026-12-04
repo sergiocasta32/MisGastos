@@ -49,6 +49,7 @@ import com.sergiocv.misgastos.model.ViewMode
 @Composable
 fun GastosRoute(
     email: String,
+    onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
     viewModel: GastosViewModel = viewModel(factory = GastosViewModel.Factory),
 ) {
@@ -68,6 +69,7 @@ fun GastosRoute(
         onShift = viewModel::shiftPeriod,
         onAdd = viewModel::openNew,
         onEdit = viewModel::openEdit,
+        onToggleTheme = onToggleTheme,
         onSignOut = onSignOut,
     )
 
@@ -91,13 +93,22 @@ fun GastosScreen(
     onShift: (Int) -> Unit,
     onAdd: () -> Unit,
     onEdit: (Gasto) -> Unit,
+    onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Mis Gastos", fontWeight = FontWeight.Medium) },
-                actions = { AccountMenu(email = email, onSignOut = onSignOut) },
+                actions = {
+                    IconButton(
+                        onClick = onToggleTheme,
+                        modifier = Modifier.semantics { contentDescription = "Cambiar tema" },
+                    ) {
+                        Text("◐", fontSize = 20.sp)
+                    }
+                    AccountMenu(email = email, onSignOut = onSignOut)
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
