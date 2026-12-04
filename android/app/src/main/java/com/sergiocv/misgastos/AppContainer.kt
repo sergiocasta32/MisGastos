@@ -1,17 +1,27 @@
 package com.sergiocv.misgastos
 
+import android.content.Context
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
+import com.sergiocv.misgastos.data.AuthRepository
 
 /**
  * Inyección de dependencias manual: el único sitio que crea los objetos "caros"
  * (Firebase, repositorios) y se los pasa a quien los necesite.
  * Cada tarea siguiente añade aquí su repositorio.
+ *
+ * @param context el de la Application (vive tanto como la app; nunca el de una Activity).
  */
-class AppContainer {
+class AppContainer(context: Context) {
     val auth: FirebaseAuth = Firebase.auth
     val firestore: FirebaseFirestore = Firebase.firestore
+
+    val authRepository = AuthRepository(
+        auth = auth,
+        // Lo genera el plugin google-services a partir de google-services.json.
+        webClientId = context.getString(R.string.default_web_client_id),
+    )
 }
