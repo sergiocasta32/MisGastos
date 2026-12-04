@@ -7,6 +7,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
 import com.sergiocv.misgastos.data.AuthRepository
+import com.sergiocv.misgastos.data.GastosRepository
 
 /**
  * Inyección de dependencias manual: el único sitio que crea los objetos "caros"
@@ -24,4 +25,6 @@ class AppContainer(context: Context) {
         // Lo genera el plugin google-services a partir de google-services.json.
         webClientId = context.getString(R.string.default_web_client_id),
     )
+
+    val gastosRepository = GastosRepository(firestore)
 }
