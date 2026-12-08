@@ -8,14 +8,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sergiocv.misgastos.MisGastosApplication
 import com.sergiocv.misgastos.R
-import com.sergiocv.misgastos.data.AuthRepository
 import com.sergiocv.misgastos.data.GastosRepository
+import com.sergiocv.misgastos.data.UserSession
 import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.ViewMode
 import com.sergiocv.misgastos.model.buildGastoInput
 import com.sergiocv.misgastos.model.summarize
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -32,12 +33,19 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
 import java.time.LocalDate
 
-/** Pantalla principal: periodo visible y gastos de ese periodo en tiempo real. */
+/**
+ * Pantalla principal: periodo visible y gastos de ese periodo en tiempo real.
+ * Depende de interfaces ([GastosRepository], [UserSession]) y no de Firebase, para poder
+ * testearlo en la JVM con dobles falsos. [clock] dice qué día es "hoy" (fijo en los tests).
+ */
 class GastosViewModel(
     private val gastos: GastosRepository,
-    private val auth: AuthRepository,
+    private val session: UserSession,
+    clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
     /**
@@ -48,7 +56,7 @@ class GastosViewModel(
         val period: Period get() = Period.of(mode, month)
     }
 
-    private val selection = MutableStateFlow(Selection(ViewMode.MONTH, LocalDate.now().withDayOfMonth(1)))
+    private val selection = MutableStateFlow(Selection(ViewMode.MONTH, LocalDate.now(clock).withDayOfMonth(1)))
 
     /** Hoja de añadir/editar abierta (null = cerrada). */
     private val editor = MutableStateFlow<EditorState?>(null)
@@ -64,7 +72,7 @@ class GastosViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<GastosUiState> =
         combine(
-            auth.currentUser.map { it?.uid }.distinctUntilChanged(),
+            session.uid.distinctUntilChanged(),
             selection.map { it.period }.distinctUntilChanged(),
         ) { uid, period -> uid to period }
             // Cada vez que cambia el usuario o el periodo, cancela la escucha anterior y empieza otra.
@@ -110,32 +118,45 @@ class GastosViewModel(
      */
     fun save(conceptText: String, amountText: String, category: Category, date: LocalDate): Boolean {
         val input = buildGastoInput(conceptText, amountText, category, date) ?: return false
-        val uid = auth.currentUid ?: return false
+        val uid = session.currentUid ?: return false
         val editing = editor.value?.gasto
 
-        val write = if (editing == null) {
-            gastos.create(uid, input)
-        } else {
-            gastos.update(uid, editing.id, input)
-        }
-        write.addOnFailureListener { error ->
-            Log.w(TAG, "Saving expense failed", error)
-            messageChannel.trySend(R.string.error_save_rejected)
-        }
-
+        // Primero se cierra la hoja; la escritura sigue por su cuenta (sin conexión puede tardar).
         editor.value = null
         selection.update { it.copy(month = input.date.withDayOfMonth(1)) }
+
+        viewModelScope.launch {
+            try {
+                if (editing == null) {
+                    gastos.create(uid, input)
+                } else {
+                    gastos.update(uid, editing.id, input)
+                }
+            } catch (e: CancellationException) {
+                throw e // La corrutina se canceló (se cerró la pantalla): no es un rechazo.
+            } catch (e: Exception) {
+                Log.w(TAG, "Saving expense failed", e)
+                messageChannel.trySend(R.string.error_save_rejected)
+            }
+        }
         return true
     }
 
     /** Borra el gasto sin esperar al servidor y cierra la hoja. */
     fun delete(gasto: Gasto) {
-        val uid = auth.currentUid ?: return
-        gastos.delete(uid, gasto.id).addOnFailureListener { error ->
-            Log.w(TAG, "Deleting expense failed", error)
-            messageChannel.trySend(R.string.error_delete)
-        }
+        val uid = session.currentUid ?: return
         editor.value = null
+
+        viewModelScope.launch {
+            try {
+                gastos.delete(uid, gasto.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Deleting expense failed", e)
+                messageChannel.trySend(R.string.error_delete)
+            }
+        }
     }
 
     private fun watchPeriod(uid: String?, period: Period): Flow<GastosUiState> {
@@ -160,7 +181,7 @@ class GastosViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as MisGastosApplication).container
-                GastosViewModel(container.gastosRepository, container.authRepository)
+                GastosViewModel(gastos = container.gastosRepository, session = container.authRepository)
             }
         }
     }
