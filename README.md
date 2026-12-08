@@ -7,7 +7,7 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
 | Cliente | Estado |
 |---|---|
 | Web (PWA) — `web/` | ✅ Disponible |
-| Android (Kotlin + Compose) — `android/` | 🚧 Fase 2 |
+| Android (Kotlin + Compose) — `android/` | ✅ Disponible (se compila desde el código) |
 
 ## Capturas
 
@@ -20,15 +20,14 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
 - Añadir, editar y borrar gastos desde una hoja inferior.
 - **Sincronización en tiempo real** entre dispositivos.
 - **Funciona sin conexión**: los gastos creados offline se guardan en local y se suben al recuperar la red.
-- Instalable como app (PWA) en Android y escritorio.
 - Tema claro / oscuro.
-- Copia de seguridad: exportar e importar los datos en JSON.
+- Solo web: instalable como app (PWA) en Android y escritorio, y copia de seguridad exportando e importando los datos en JSON.
 
 ## Arquitectura
 
 ```
 ┌──────────────────────┐        ┌──────────────────────┐
-│   Web (PWA)          │        │   Android (fase 2)   │
+│   Web (PWA)          │        │   Android            │
 │   HTML + CSS + JS    │        │   Kotlin + Compose   │
 │   GitHub Pages       │        │   MVVM + Flow        │
 └──────────┬───────────┘        └───────────┬──────────┘
@@ -81,14 +80,43 @@ web/
 - El service worker solo cachea el app shell y el SDK; las peticiones a Firebase nunca pasan por su caché.
 - Rutas relativas en todo, para funcionar bajo `/<repo>/` en GitHub Pages.
 
+### Cliente Android
+
+Kotlin + Jetpack Compose con **MVVM**: la UI solo pinta un estado, el ViewModel lo prepara y los repositorios hablan con Firebase.
+
+```
+android/app/src/main/java/com/sergiocv/misgastos/
+├── MisGastosApplication.kt   # crea el AppContainer una sola vez
+├── AppContainer.kt           # inyección de dependencias manual (sin Hilt)
+├── MainActivity.kt
+├── model/                    # Kotlin puro, sin Android ni Firebase: céntimos,
+│                             #   categorías, fechas, periodos, resumen, validación
+├── data/
+│   ├── AuthRepository.kt     # login con Google (Credential Manager → Firebase Auth)
+│   ├── GastosRepository.kt   # Firestore: snapshots del periodo como Flow
+│   ├── GastoMapper.kt        # documento de Firestore ⇄ Gasto
+│   └── ThemeRepository.kt    # tema elegido, guardado en el móvil con DataStore
+└── ui/
+    ├── auth/                 # pantalla de entrada + AuthViewModel
+    ├── gastos/               # vista mensual/anual, hoja de gasto + GastosViewModel
+    └── theme/                # colores y tema Material 3
+```
+
+- Los repositorios exponen `Flow` (con `callbackFlow` sobre `addSnapshotListener`); el ViewModel los combina en un `StateFlow` de estado de pantalla que Compose observa.
+- La caché offline de Firestore viene activada por defecto en Android: se puede añadir, editar y borrar sin conexión y se sincroniza al volver la red.
+- Mismo modelo, mismas categorías y mismos colores que la web.
+- Tests unitarios (JUnit) del modelo y del mapper en `app/src/test/`.
+
 ## Stack
 
 **Web:** HTML, CSS, JavaScript (ES modules), Firebase JS SDK 13, Service Worker, Web App Manifest.
-**Android (fase 2):** Kotlin, Jetpack Compose, Material 3, MVVM, Firebase BoM, Credential Manager.
+**Android:** Kotlin, Jetpack Compose, Material 3, MVVM, coroutines + Flow, DataStore, Firebase BoM, Credential Manager. `minSdk` 26.
 **Backend:** Firebase Authentication, Cloud Firestore, Security Rules.
 **CI/CD:** GitHub Actions → GitHub Pages.
 
 ## Ejecutar en local
+
+### Web
 
 Hace falta [Node.js](https://nodejs.org) (solo para el servidor estático).
 
@@ -97,6 +125,14 @@ npx serve web
 ```
 
 Abre http://localhost:3000. No abras `index.html` con doble clic (`file://`): los ES modules y el login de Google no funcionan así.
+
+### Android
+
+1. Abre la carpeta **`android/`** (no la raíz del repo) en Android Studio.
+2. Coloca tu `google-services.json` en **`android/app/`**. No está en el repo: está en `.gitignore`, porque cada uno usa el de su propio proyecto de Firebase (ver abajo cómo conseguirlo). Sin él, el proyecto no compila.
+3. Ejecuta la configuración `app` en un emulador o móvil con Google Play Services.
+
+Si el login con Google falla con `UNREGISTERED_ON_API_CONSOLE`, falta registrar la **huella SHA-1** de tu clave de firma en Firebase (paso 9 de la sección siguiente).
 
 ## Usar tu propio Firebase
 
@@ -116,6 +152,14 @@ La config de `web/js/firebase-config.js` **no es secreta** (identifica el proyec
 6. Arranca la web, entra con tu cuenta y copia tu **UID** de **Authentication → Usuarios**. Ponlo en `canWrite()` de `firestore.rules` (o haz que devuelva `true` para permitir escribir a cualquier usuario, cada uno en su espacio).
 7. Cambia el proyecto en `.firebaserc` y despliega las reglas: `firebase deploy --only firestore:rules`.
 8. Si publicas la web, añade tu dominio en **Authentication → Configuración → Dominios autorizados**.
+9. Para Android, en la consola de Firebase → **Configuración del proyecto** → **Tus apps** → **Añadir app** → Android:
+   - Nombre del paquete: `com.sergiocv.misgastos` (el `applicationId` de `android/app/build.gradle.kts`).
+   - Huella **SHA-1** de la clave con la que firmas. Para la clave de depuración que crea Android Studio:
+     ```bash
+     keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android
+     ```
+     (en Windows: `%USERPROFILE%\.android\debug.keystore`). También sale en Android Studio con la tarea de Gradle `signingReport`. La SHA-1 de la clave de depuración cambia en cada ordenador, y un APK de release lleva otra: registra cada una que uses.
+   - Descarga `google-services.json` y guárdalo en `android/app/`. Si añades una SHA-1 después, vuelve a descargarlo.
 
 Guía paso a paso desde la consola web: [docs/SETUP_FIREBASE.md](docs/SETUP_FIREBASE.md).
 
