@@ -22,6 +22,10 @@ data class MisGastosColors(
     val trendUp: Color,
     /** Opacidad del color de la categoría en el fondo de sus chips (más alta en oscuro). */
     val chipTintAlpha: Float,
+    /** Línea del 1.er año comparado del gráfico anual (ocre, discontinua). */
+    val compareLine1: Color,
+    /** Línea del 2.º año comparado del gráfico anual (azul, de puntos). */
+    val compareLine2: Color,
 )
 
 private val LightBrand = MisGastosColors(
@@ -32,6 +36,8 @@ private val LightBrand = MisGastosColors(
     card = CardLight,
     trendUp = TrendUpLight,
     chipTintAlpha = 0.12f,
+    compareLine1 = CompareLine1Light,
+    compareLine2 = CompareLine2Light,
 )
 
 private val DarkBrand = MisGastosColors(
@@ -42,6 +48,8 @@ private val DarkBrand = MisGastosColors(
     card = CardDark,
     trendUp = TrendUpDark,
     chipTintAlpha = 0.24f,
+    compareLine1 = CompareLine1Dark,
+    compareLine2 = CompareLine2Dark,
 )
 
 /**

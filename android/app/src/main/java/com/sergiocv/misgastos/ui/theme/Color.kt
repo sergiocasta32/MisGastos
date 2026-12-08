@@ -45,3 +45,10 @@ val ScreenBackgroundLight = Color(0xFFF2F5F3)
 val ScreenBackgroundDark = Color(0xFF141817)
 val CardLight = Color(0xFFFFFFFF)
 val CardDark = Color(0xFF1E2422)
+
+// Líneas de los años comparados en el gráfico anual (1.ª ocre discontinua, 2.ª azul de puntos).
+// Contraste contra la tarjeta ≥ 3:1 (elementos gráficos): claro 3,74 y 5,36; oscuro 7,06 y 5,67.
+val CompareLine1Light = Color(0xFFA87D1C)
+val CompareLine2Light = Color(0xFF3A6EA0)
+val CompareLine1Dark = Color(0xFFD4A73A)
+val CompareLine2Dark = Color(0xFF6F9FD0)

@@ -40,6 +40,7 @@ import com.sergiocv.misgastos.ui.theme.misGastosColors
 fun PeriodContent(
     state: GastosUiState,
     onMonthClick: (Int) -> Unit,
+    onToggleYear: (Int) -> Unit,
     onEdit: (Gasto) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -74,6 +75,7 @@ fun PeriodContent(
                     state = state,
                     animate = rowsReady,
                     onMonthClick = onMonthClick,
+                    onToggleYear = onToggleYear,
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
                         .overlapAbove(FloatingCardOverlap),
@@ -118,13 +120,14 @@ private val FloatingCardShape = RoundedCornerShape(18.dp)
 
 /**
  * Tarjeta blanca que "flota" sobre el borde de abajo del bloque del total: en la vista Anual el
- * gráfico de 12 barras y, si hay gastos, "Por categoría" (barra repartida + chips).
+ * gráfico de líneas con sus chips de años y, si hay gastos, "Por categoría" (barra + chips).
  */
 @Composable
 private fun FloatingCard(
     state: GastosUiState,
     animate: Boolean,
     onMonthClick: (Int) -> Unit,
+    onToggleYear: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -135,9 +138,7 @@ private fun FloatingCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         state.yearChart?.let { chart ->
-            // Provisional (tanda 8, tarea 2): las barras de siempre con la línea del año visible;
-            // los meses sin dato, a 0. La tarea 3 lo cambia por el gráfico de líneas.
-            YearChart(totals = chart.visible.totals.map { it ?: 0L }, onMonthClick = onMonthClick)
+            YearChart(chart = chart, onMonthClick = onMonthClick, onToggleYear = onToggleYear)
         }
         val byCategory = state.summary.byCategory
         if (byCategory.isNotEmpty()) {
