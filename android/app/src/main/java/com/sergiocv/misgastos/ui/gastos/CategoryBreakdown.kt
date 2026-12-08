@@ -1,66 +1,162 @@
 package com.sergiocv.misgastos.ui.gastos
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.CategoryTotal
 import com.sergiocv.misgastos.model.formatCents
+import com.sergiocv.misgastos.ui.theme.MisGastosTheme
+import com.sergiocv.misgastos.ui.theme.misGastosColors
 
-/** Una fila del desglose: ● Hogar ▓▓▓▓░ 780,00 € (barra proporcional al % del total). */
+private const val SHARE_ANIM_MS = 250
+
+/**
+ * "Por categoría" del rediseño B: una barra repartida por colores (qué parte del total se lleva
+ * cada categoría) y debajo un chip por categoría con icono, nombre e importe (de mayor a menor).
+ * [animate] = false en la primera carga del periodo: entonces nada se anima.
+ */
 @Composable
-fun CategoryTotalRow(item: CategoryTotal, modifier: Modifier = Modifier) {
+fun CategorySummary(
+    byCategory: List<CategoryTotal>,
+    animate: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        ShareBar(byCategory, animate)
+        Spacer(Modifier.height(10.dp))
+        FlowRow(
+            // Si aparece o desaparece un chip, la tarjeta crece o encoge suave.
+            modifier = if (animate) Modifier.animateContentSize(tween(SHARE_ANIM_MS)) else Modifier,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            byCategory.forEach { CategoryChip(it) }
+        }
+    }
+}
+
+/**
+ * Barra repartida. Los tramos van en el orden FIJO de [Category] (no por importe): así cada
+ * categoría ocupa siempre su sitio y, si cambia su importe, su tramo cambia de ancho suave en
+ * vez de saltar de posición. Las categorías sin gastos no ocupan sitio.
+ */
+@Composable
+private fun ShareBar(byCategory: List<CategoryTotal>, animate: Boolean) {
+    val total = byCategory.sumOf { it.cents }.coerceAtLeast(1L)
+    val spec = if (animate) tween<Float>(SHARE_ANIM_MS) else snap()
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .clip(CircleShape),
+    ) {
+        // Ancho disponible, leído aquí: dentro de la Row, maxWidth (del BoxWithConstraints de
+        // fuera) no se puede usar sin receptor explícito (Compose limita los ámbitos anidados).
+        val barWidth = maxWidth
+        Row(Modifier.fillMaxSize()) {
+            var anyBefore = false
+            Category.entries.forEach { category ->
+                val cents = byCategory.firstOrNull { it.category == category }?.cents ?: 0L
+                // Se llama para TODAS las categorías, en el mismo orden, aunque su tramo no se
+                // pinte: Compose identifica cada animación por su posición en la composición.
+                val fraction by animateFloatAsState(
+                    targetValue = cents.toFloat() / total,
+                    animationSpec = spec,
+                    label = "share-${category.id}",
+                )
+                if (fraction > 0f) {
+                    Box(
+                        Modifier
+                            .width(barWidth * fraction)
+                            .fillMaxHeight()
+                            // 2 dp de hueco antes de cada tramo salvo el primero (padding ANTES
+                            // del fondo: el hueco queda sin pintar y se ve la tarjeta).
+                            .padding(start = if (anyBefore) 2.dp else 0.dp)
+                            .background(Color(category.colorArgb)),
+                    )
+                    anyBefore = true
+                }
+            }
+        }
+    }
+}
+
+/** Chip: círculo del color de la categoría con su icono, nombre e importe. */
+@Composable
+private fun CategoryChip(item: CategoryTotal) {
     val color = Color(item.category.colorArgb)
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
+        modifier = Modifier
+            .background(color.copy(alpha = misGastosColors().chipTintAlpha), CircleShape)
+            .padding(start = 3.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             Modifier
-                .size(10.dp)
+                .size(20.dp)
                 .background(color, CircleShape),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(item.category.icon, fontSize = 10.sp, color = Color.White)
+        }
+        // Texto en el color normal (no en el de la categoría): contraste garantizado siempre.
         Text(
             item.category.label,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 6.dp, end = 4.dp),
         )
-        Box(
-            Modifier
-                .weight(1.3f)
-                .height(8.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(item.percent / 100f)
-                    .background(color, CircleShape),
-            )
-        }
         Text(
             formatCents(item.cents),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun CategorySummaryPreview() {
+    MisGastosTheme {
+        CategorySummary(
+            byCategory = listOf(
+                CategoryTotal(Category.CASA, 78000, 70),
+                CategoryTotal(Category.COMIDA, 21500, 19),
+                CategoryTotal(Category.OCIO, 12019, 11),
+            ),
+            animate = false,
+            modifier = Modifier.padding(16.dp),
         )
     }
 }

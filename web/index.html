@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mis Gastos</title>
 <meta name="description" content="Control personal de gastos mensuales y anuales.">
-<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#15181d" media="(prefers-color-scheme: dark)">
+<!-- Barra del navegador en el móvil: el verde con el que empieza la cabecera, para que se fundan. -->
+<meta name="theme-color" content="#1f5546" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f2a23" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -35,50 +36,60 @@
 </main>
 
 <!-- App (con sesión) -->
+<!-- Las franjas con degradado (cabecera y bloque del total) ocupan todo el ancho de la ventana;
+     el contenido va centrado en una columna (.col) de 560 px como máximo. -->
 <div class="wrap app-only">
   <header>
-    <div class="topbar">
-      <h1>Mis Gastos</h1>
-      <div class="top-actions">
-        <button class="icon-btn" id="themeBtn" title="Tema" aria-label="Cambiar tema">◐</button>
-        <button class="icon-btn" id="menuBtn" title="Menú" aria-label="Menú">⋯</button>
+    <div class="col">
+      <div class="topbar">
+        <h1>Mis Gastos</h1>
+        <div class="top-actions">
+          <button class="icon-btn" id="themeBtn" title="Tema" aria-label="Cambiar tema">◐</button>
+          <button class="icon-btn" id="menuBtn" title="Menú" aria-label="Menú">⋯</button>
+        </div>
       </div>
-    </div>
 
-    <div class="seg">
-      <button data-view="month" class="active">Mensual</button>
-      <button data-view="year">Anual</button>
-    </div>
+      <div class="seg">
+        <button data-view="month" class="active">Mensual</button>
+        <button data-view="year">Anual</button>
+      </div>
 
-    <div class="period">
-      <button class="nav" id="prev" aria-label="Periodo anterior">‹</button>
-      <span class="label" id="periodLabel">—</span>
-      <button class="nav" id="next" aria-label="Periodo siguiente">›</button>
+      <div class="period">
+        <button class="nav" id="prev" aria-label="Periodo anterior">‹</button>
+        <span class="label" id="periodLabel">—</span>
+        <button class="nav" id="next" aria-label="Periodo siguiente">›</button>
+      </div>
     </div>
   </header>
 
   <!-- Lo que depende del periodo visible: entra animado al cambiar de periodo (ui.animatePeriodChange).
        La cabecera de arriba queda fuera, fija. -->
   <div id="periodContent">
-    <div class="total-card">
-      <div class="cap">Total gastado</div>
-      <div class="amount" id="total">0,00 €</div>
-      <div class="sub" id="totalSub">—</div>
-      <div class="cmp-wrap" id="totalCmpWrap"><div class="cmp" id="totalCmp"></div></div>
+    <div class="total-band">
+      <div class="col">
+        <div class="cap" id="totalCap">Total</div>
+        <div class="amount" id="total">0,00 €</div>
+        <div class="sub" id="totalSub">—</div>
+        <div class="cmp-wrap" id="totalCmpWrap"><div class="cmp-clip"><span class="cmp" id="totalCmp"></span></div></div>
+      </div>
     </div>
 
-    <section class="year-chart" id="yearChart" aria-label="Gasto por mes" hidden></section>
+    <div class="col">
+      <!-- Tarjeta que flota sobre el borde del bloque del total: gráfico anual y categorías. -->
+      <div class="float-card">
+        <section class="year-chart" id="yearChart" aria-label="Gasto por mes" hidden></section>
+        <section class="cats" id="cats"></section>
+      </div>
 
-    <section class="cats" id="cats"></section>
-
-    <section class="list">
-      <h2>Movimientos</h2>
-      <div id="movs"></div>
-    </section>
+      <section class="list">
+        <h2>Movimientos</h2>
+        <div id="movs"></div>
+      </section>
+    </div>
   </div>
 </div>
 
-<button class="fab app-only" id="addBtn" aria-label="Añadir gasto">+</button>
+<button class="fab app-only" id="addBtn" aria-label="Añadir gasto"><span aria-hidden="true">+</span> Añadir</button>
 
 <!-- Hoja añadir / editar -->
 <div class="sheet-bg" id="sheetBg">

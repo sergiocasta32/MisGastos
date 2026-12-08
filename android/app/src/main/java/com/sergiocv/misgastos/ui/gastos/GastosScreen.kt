@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +14,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -27,7 +32,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -49,6 +58,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.ViewMode
+import com.sergiocv.misgastos.ui.theme.fullBrush
+import com.sergiocv.misgastos.ui.theme.headerBrush
+import com.sergiocv.misgastos.ui.theme.misGastosColors
 
 /** Conecta la pantalla principal con su ViewModel (estado + avisos del Snackbar). */
 @Composable
@@ -107,27 +119,60 @@ fun GastosScreen(
 ) {
     // semantics { } no es @Composable: el texto se lee antes, aquí.
     val changeThemeLabel = stringResource(R.string.gastos_change_theme)
+    val brand = misGastosColors()
     Scaffold(
+        containerColor = brand.screenBackground,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Medium) },
-                actions = {
-                    IconButton(
-                        onClick = onToggleTheme,
-                        modifier = Modifier.semantics { contentDescription = changeThemeLabel },
-                    ) {
-                        Text("◐", fontSize = 20.sp)
+            // Parte FIJA de la cabecera, sobre la mitad de arriba del degradado. El degradado se
+            // pinta también detrás de la barra de estado (la app es edge-to-edge); la TopAppBar ya
+            // deja ese hueco por sí sola. Todo lo de dentro, en blanco.
+            CompositionLocalProvider(LocalContentColor provides Color.White) {
+                Column(Modifier.background(brand.headerBrush())) {
+                    TopAppBar(
+                        title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Medium) },
+                        actions = {
+                            IconButton(
+                                onClick = onToggleTheme,
+                                modifier = Modifier.semantics { contentDescription = changeThemeLabel },
+                            ) {
+                                Text("◐", fontSize = 20.sp)
+                            }
+                            AccountMenu(email = email, onSignOut = onSignOut)
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            titleContentColor = Color.White,
+                            actionIconContentColor = Color.White,
+                        ),
+                    )
+                    // Fijos: no se mueven al cambiar de periodo (tanda 6).
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        ModeSelector(
+                            selected = state.period.mode,
+                            onModeChange = onModeChange,
+                            activeTextColor = brand.gradientTop,
+                        )
+                        PeriodNavigator(label = state.period.label, onShift = onShift)
                     }
-                    AccountMenu(email = email, onSignOut = onSignOut)
-                },
-            )
+                }
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
+            // Fondo transparente y degradado propio. La sombra va en el MISMO modificador que el
+            // degradado (shadow y luego background): si fuera la elevación del FAB, su sombra se
+            // pintaría encima del degradado y lo oscurecería.
             ExtendedFloatingActionButton(
                 onClick = onAdd,
                 icon = { Text("+", fontSize = 22.sp) },
                 text = { Text(stringResource(R.string.gastos_add)) },
+                shape = FabShape,
+                containerColor = Color.Transparent,
+                contentColor = Color.White,
+                elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                modifier = Modifier
+                    .shadow(6.dp, FabShape)
+                    .background(brand.fullBrush(), FabShape),
             )
         },
     ) { innerPadding ->
@@ -138,11 +183,6 @@ fun GastosScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            // Fijos: no se mueven al cambiar de periodo.
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                ModeSelector(selected = state.period.mode, onModeChange = onModeChange)
-                PeriodNavigator(label = state.period.label, onShift = onShift)
-            }
             AnimatedContent(
                 targetState = state,
                 modifier = Modifier
@@ -179,6 +219,8 @@ private const val PERIOD_ENTER_MS = 250
 /** Cuánto se desplaza el contenido al entrar: corto, no la pantalla entera. */
 private val PERIOD_SLIDE = 32.dp
 
+private val FabShape = RoundedCornerShape(16.dp)
+
 /** Botón ⋯ de la barra superior: menú con el correo y "Cerrar sesión". */
 @Composable
 private fun AccountMenu(email: String, onSignOut: () -> Unit) {
@@ -204,20 +246,40 @@ private fun AccountMenu(email: String, onSignOut: () -> Unit) {
     }
 }
 
-/** Selector segmentado Mensual / Anual. */
+/**
+ * Selector segmentado Mensual / Anual sobre el degradado: fondo blanco translúcido y la opción
+ * activa en una píldora blanca con el texto en [activeTextColor] (el verde oscuro del degradado).
+ */
 @Composable
-private fun ModeSelector(selected: ViewMode, onModeChange: (ViewMode) -> Unit) {
+private fun ModeSelector(
+    selected: ViewMode,
+    onModeChange: (ViewMode) -> Unit,
+    activeTextColor: Color,
+) {
     val modes = ViewMode.entries
+    val buttonColors = SegmentedButtonDefaults.colors(
+        activeContainerColor = Color.White,
+        activeContentColor = activeTextColor,
+        activeBorderColor = Color.Transparent,
+        inactiveContainerColor = Color.Transparent,
+        inactiveContentColor = Color.White.copy(alpha = 0.85f),
+        inactiveBorderColor = Color.Transparent,
+    )
     SingleChoiceSegmentedButtonRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 8.dp),
+            .padding(top = 2.dp, bottom = 8.dp)
+            .background(Color.White.copy(alpha = 0.14f), CircleShape),
     ) {
-        modes.forEachIndexed { index, mode ->
+        modes.forEach { mode ->
             SegmentedButton(
                 selected = mode == selected,
                 onClick = { onModeChange(mode) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                // Las dos opciones con forma de píldora entera: la activa es una píldora blanca.
+                shape = CircleShape,
+                colors = buttonColors,
+                // Sin la marca ✓: aquí el fondo blanco ya dice cuál está elegida.
+                icon = {},
             ) {
                 Text(
                     when (mode) {

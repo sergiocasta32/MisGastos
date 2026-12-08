@@ -1,6 +1,7 @@
 package com.sergiocv.misgastos.ui.gastos
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,12 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -26,23 +29,35 @@ import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.formatCents
 import com.sergiocv.misgastos.model.shortLabel
 import com.sergiocv.misgastos.ui.theme.MisGastosTheme
+import com.sergiocv.misgastos.ui.theme.misGastosColors
 import java.time.LocalDate
 
-/** Un movimiento de la lista: icono de la categoría, concepto, "Hogar · 5 dic" e importe. */
+private val CardShape = RoundedCornerShape(16.dp)
+private val IconShape = RoundedCornerShape(12.dp)
+
+/**
+ * Un movimiento, como tarjeta: icono de la categoría, concepto, "Hogar · 5 dic" e importe.
+ * El clic se recibe aquí (y no en [modifier]) para aplicarlo DESPUÉS de recortar la forma:
+ * así el efecto de pulsación respeta las esquinas redondeadas.
+ */
 @Composable
-fun GastoRow(gasto: Gasto, modifier: Modifier = Modifier) {
+fun GastoRow(gasto: Gasto, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val notSynced = stringResource(R.string.row_not_synced)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 9.dp),
+            .shadow(2.dp, CardShape)
+            .clip(CardShape)
+            .background(misGastosColors().card)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             Modifier
-                .size(40.dp)
-                .background(Color(gasto.category.colorArgb), CircleShape),
+                .size(36.dp)
+                .background(Color(gasto.category.colorArgb), IconShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(gasto.category.icon, color = Color.White)
@@ -51,7 +66,7 @@ fun GastoRow(gasto: Gasto, modifier: Modifier = Modifier) {
             Text(
                 gasto.concept,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -74,12 +89,14 @@ fun GastoRow(gasto: Gasto, modifier: Modifier = Modifier) {
     }
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFFF2F5F3)
 @Composable
 private fun GastoRowPreview() {
     MisGastosTheme {
         GastoRow(
             Gasto("1", "Alquiler", 78000, Category.CASA, LocalDate.of(2026, 12, 5), 0, pending = true),
+            onClick = {},
+            modifier = Modifier.padding(16.dp),
         )
     }
 }

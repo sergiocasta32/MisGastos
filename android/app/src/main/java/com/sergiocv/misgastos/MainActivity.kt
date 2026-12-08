@@ -29,11 +29,13 @@ class MainActivity : ComponentActivity() {
             val systemDark = isSystemInDarkTheme()
             val darkTheme = themeMode.isDark(systemDark)
 
-            // Iconos de la barra de estado claros u oscuros según el tema de la APP, no el del móvil
-            // (si no, con ◐ en oscuro y el móvil en claro, los iconos serían negros sobre fondo negro).
+            // Iconos de la barra de estado SIEMPRE claros: en las dos pantallas (login y principal)
+            // va detrás el degradado verde de la cabecera, en tema claro y en oscuro.
+            // La barra de navegación sí sigue el tema de la APP, no el del móvil (si no, con ◐ en
+            // oscuro y el móvil en claro, sus iconos serían negros sobre fondo negro).
             DisposableEffect(darkTheme) {
                 enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTheme },
+                    statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
                     navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { darkTheme },
                 )
                 onDispose {}
