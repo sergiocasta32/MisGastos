@@ -1,5 +1,6 @@
 package com.sergiocv.misgastos.ui.gastos
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -8,10 +9,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +40,14 @@ fun PeriodContent(
     modifier: Modifier = Modifier,
 ) {
     val summary = state.summary
+    // Las filas solo se animan con el periodo ya cargado: la primera carga no anima ninguna
+    // (si no, al llegar los datos entrarían todas a la vez). LaunchedEffect corre DESPUÉS de
+    // pintar, así que el primer pintado con datos aún sale sin animación. Como AnimatedContent
+    // crea un PeriodContent nuevo por periodo, este remember vuelve a false en cada periodo.
+    var rowsReady by remember { mutableStateOf(false) }
+    LaunchedEffect(state.loading) {
+        if (!state.loading) rowsReady = true
+    }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -62,7 +77,7 @@ fun PeriodContent(
         if (summary.byCategory.isNotEmpty()) {
             item(key = "categories-label") { SectionLabel(stringResource(R.string.gastos_by_category)) }
             items(summary.byCategory, key = { "category-${it.category.id}" }) {
-                CategoryTotalRow(it)
+                CategoryTotalRow(it, rowAnimation(rowsReady))
             }
             item(key = "categories-space") { Spacer(Modifier.height(16.dp)) }
         }
@@ -85,11 +100,31 @@ fun PeriodContent(
             }
         } else {
             items(summary.items, key = { it.id }) { gasto ->
-                GastoRow(gasto, Modifier.clickable { onEdit(gasto) })
+                GastoRow(gasto, rowAnimation(rowsReady).clickable { onEdit(gasto) })
             }
         }
     }
 }
+
+private const val ROW_ENTER_MS = 250
+private const val ROW_EXIT_MS = 150
+
+/**
+ * Fila que aparece con fundido, se va con fundido y se recoloca suave cuando cambia el orden.
+ * Funciona gracias a las `key` de los items: así la lista sabe qué fila es cuál entre un
+ * pintado y el siguiente. Es una extensión de LazyItemScope porque animateItem() solo existe
+ * dentro de un item de la lista.
+ */
+private fun LazyItemScope.rowAnimation(enabled: Boolean): Modifier =
+    if (enabled) {
+        Modifier.animateItem(
+            fadeInSpec = tween(ROW_ENTER_MS),
+            placementSpec = tween(ROW_ENTER_MS),
+            fadeOutSpec = tween(ROW_EXIT_MS),
+        )
+    } else {
+        Modifier
+    }
 
 /** Título de sección en mayúsculas pequeñas: "POR CATEGORÍA", "MOVIMIENTOS". */
 @Composable

@@ -1,5 +1,11 @@
 package com.sergiocv.misgastos.ui.gastos
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,9 +62,27 @@ fun TotalCard(
             style = MaterialTheme.typography.bodyMedium,
             color = onPrimary.copy(alpha = 0.9f),
         )
-        comparison?.let { ComparisonPill(it, Modifier.padding(top = 10.dp)) }
+        // La comparación llega un instante después que el total (depende de otra escucha).
+        // La clave es "hay o no hay": aparecer y desaparecer se animan (fundido y la tarjeta
+        // crece o encoge suave); si solo cambia el porcentaje, se actualiza sin animación.
+        // Como en GastosScreen, cada contenido recibe SU valor: la píldora que se va sigue
+        // teniendo su texto mientras se desvanece.
+        AnimatedContent(
+            targetState = comparison,
+            contentKey = { it != null },
+            transitionSpec = {
+                fadeIn(tween(PILL_ENTER_MS)) togetherWith fadeOut(tween(PILL_EXIT_MS)) using
+                    SizeTransform { _, _ -> tween(PILL_ENTER_MS) }
+            },
+            label = "comparison",
+        ) { shown ->
+            if (shown != null) ComparisonPill(shown, Modifier.padding(top = 10.dp))
+        }
     }
 }
+
+private const val PILL_ENTER_MS = 250
+private const val PILL_EXIT_MS = 150
 
 /**
  * La tarjeta es verde: un ▼ verde encima no se leería. Por eso el texto va sobre una
