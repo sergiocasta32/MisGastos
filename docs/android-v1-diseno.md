@@ -1,6 +1,6 @@
 # MisGastos Android · Diseño de la v1
 
-Fecha: 2026-12-04 · Estado: aprobado
+Fecha: 2026-12-04 · Estado: implementado (2026-12-08)
 
 ## Intención
 
