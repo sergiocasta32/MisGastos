@@ -1,17 +1,18 @@
 package com.sergiocv.misgastos.ui.gastos
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,12 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -129,72 +131,53 @@ fun GastosScreen(
             )
         },
     ) { innerPadding ->
-        val summary = state.summary
-        LazyColumn(
+        // transitionSpec no es @Composable: los 32 dp se pasan a píxeles aquí, fuera.
+        val slidePx = with(LocalDensity.current) { PERIOD_SLIDE.roundToPx() }
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            // Hueco al final para que el botón Añadir no tape el último movimiento.
-            contentPadding = PaddingValues(bottom = 88.dp),
+                .padding(innerPadding),
         ) {
-            item(key = "mode") {
+            // Fijos: no se mueven al cambiar de periodo.
+            Column(Modifier.padding(horizontal = 16.dp)) {
                 ModeSelector(selected = state.period.mode, onModeChange = onModeChange)
-            }
-            item(key = "period") {
                 PeriodNavigator(label = state.period.label, onShift = onShift)
             }
-            item(key = "total") {
-                TotalCard(
-                    caption = state.period.totalCaption,
-                    totalCents = summary.totalCents,
-                    countLabel = summary.countLabel,
-                    comparison = state.comparison,
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
-            }
-            // Solo en la vista Anual (en Mensual monthlyTotals es null).
-            state.monthlyTotals?.let { totals ->
-                item(key = "year-chart") {
-                    YearChart(
-                        totals = totals,
-                        onMonthClick = onMonthClick,
-                        modifier = Modifier.padding(bottom = 16.dp),
-                    )
-                }
-            }
-            if (summary.byCategory.isNotEmpty()) {
-                item(key = "categories-label") { SectionLabel(stringResource(R.string.gastos_by_category)) }
-                items(summary.byCategory, key = { "category-${it.category.id}" }) {
-                    CategoryTotalRow(it)
-                }
-                item(key = "categories-space") { Spacer(Modifier.height(16.dp)) }
-            }
-            item(key = "list-label") { SectionLabel(stringResource(R.string.gastos_movements)) }
-            if (summary.items.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        if (state.loading) {
-                            stringResource(R.string.gastos_loading)
-                        } else {
-                            stringResource(R.string.gastos_empty)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                    )
-                }
-            } else {
-                items(summary.items, key = { it.id }) { gasto ->
-                    GastoRow(gasto, Modifier.clickable { onEdit(gasto) })
-                }
+            AnimatedContent(
+                targetState = state,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                // Solo un periodo distinto es "otro contenido": si cambian los datos del mismo
+                // periodo (llega la caché, se añade un gasto), no hay transición.
+                contentKey = { it.period },
+                transitionSpec = {
+                    val enterSpec = tween<IntOffset>(PERIOD_ENTER_MS)
+                    val fade = fadeIn(tween(PERIOD_ENTER_MS))
+                    val enter = when (periodTransition(initialState.period, targetState.period)) {
+                        PeriodTransition.FORWARD -> slideInHorizontally(enterSpec) { slidePx } + fade
+                        PeriodTransition.BACKWARD -> slideInHorizontally(enterSpec) { -slidePx } + fade
+                        PeriodTransition.FADE -> fade
+                    }
+                    // Solo entrada: el periodo viejo desaparece en el acto. Si se desvaneciera,
+                    // durante un instante se leería "‹ Enero ›" encima de los datos de diciembre.
+                    enter togetherWith ExitTransition.None
+                },
+                label = "period",
+            ) { periodState ->
+                // Ojo: periodState, NUNCA state. Cada contenido pinta SU periodo; con state, el
+                // contenido que entra y el que sale pintarían los mismos datos.
+                PeriodContent(state = periodState, onMonthClick = onMonthClick, onEdit = onEdit)
             }
         }
     }
 }
+
+/** Duración de la entrada del contenido de un periodo nuevo. */
+private const val PERIOD_ENTER_MS = 250
+
+/** Cuánto se desplaza el contenido al entrar: corto, no la pantalla entera. */
+private val PERIOD_SLIDE = 32.dp
 
 /** Botón ⋯ de la barra superior: menú con el correo y "Cerrar sesión". */
 @Composable
@@ -273,16 +256,4 @@ private fun PeriodNavigator(label: String, onShift: (Int) -> Unit) {
             Text("›", fontSize = 26.sp)
         }
     }
-}
-
-/** Título de sección en mayúsculas pequeñas: "POR CATEGORÍA", "MOVIMIENTOS". */
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-    )
 }
