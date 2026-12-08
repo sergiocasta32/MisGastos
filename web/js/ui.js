@@ -38,14 +38,17 @@ export function render({
     ? `${items.length} movimiento${items.length > 1 ? 's' : ''}`
     : 'Sin movimientos';
 
+  // Qué periodo se está pintando: para no mezclar nada de un periodo con otro al animar.
+  const key = `${view}:${periodRange(view, cur).start}`;
+
   // Visible cargando o fallido → su total de 0 no es real: no se compara.
   const comparable = !loading && !loadFailed && previousGastos !== null;
   renderComparison(comparable
     ? compareTotals(total, sumCents(previousGastos), view, shiftDate(view, cur, -1))
-    : null);
-  renderYearChart(view, items);
+    : null, key);
+  renderYearChart(view, cur, items);
   renderCategories(items, total);
-  renderList(items, loading, `${view}:${periodRange(view, cur).start}`);
+  renderList(items, loading, key);
 }
 
 const ENTER_CLASSES = ['enter-forward', 'enter-backward', 'enter-fade'];
@@ -65,30 +68,57 @@ export function animatePeriodChange(kind) {
   el.classList.add(`enter-${kind}`);
 }
 
-function renderComparison(comparison) {
+let lastComparisonKey = null;
+
+/**
+ * Línea de comparación. Aparece y desaparece con transición (clase `show` en styles.css).
+ * Al ocultarse conserva su último texto para poder desvanecerse, salvo si ha cambiado el
+ * periodo: entonces se vacía en el acto (nunca se ve, ni desvaneciéndose, la de otro periodo).
+ */
+function renderComparison(comparison, key) {
+  const wrap = $('totalCmpWrap');
   const el = $('totalCmp');
-  el.hidden = !comparison;
-  el.textContent = comparison?.text ?? '';
-  el.className = comparison ? `cmp ${comparison.trend}` : 'cmp';
+  if (key !== lastComparisonKey) {
+    el.textContent = '';
+    lastComparisonKey = key;
+  }
+  wrap.classList.toggle('show', Boolean(comparison));
+  if (!comparison) return;
+  el.textContent = comparison.text;
+  el.className = `cmp ${comparison.trend}`;
 }
 
-/** 12 barras (enero → diciembre) proporcionales al mes de mayor gasto; solo en la vista anual. */
-function renderYearChart(view, items) {
+/**
+ * 12 barras (enero → diciembre) proporcionales al mes de mayor gasto; solo en la vista anual.
+ * El gráfico se crea una vez por año y en los repintados siguientes solo se cambian alturas y
+ * etiquetas: si se recreara cada vez, la transición de altura del CSS no tendría de dónde partir.
+ */
+function renderYearChart(view, cur, items) {
   const chart = $('yearChart');
   chart.hidden = view !== 'year';
   if (chart.hidden) {
     chart.innerHTML = '';
+    delete chart.dataset.key;
     return;
+  }
+  const key = String(cur.getFullYear());
+  if (chart.dataset.key !== key) {
+    // Gráfico nuevo (entrar en Anual u otro año): barras a 0, así crecen desde la raya.
+    chart.dataset.key = key;
+    chart.innerHTML = MONTHS.map((name, i) => `<button type="button" data-month="${i}">
+      <span class="bar-area"><i style="height:0%"></i></span>
+      <span class="ini" aria-hidden="true">${name[0]}</span>
+    </button>`).join('');
+    // Mismo truco que en animatePeriodChange: el navegador "ve" la altura 0 antes del cambio.
+    void chart.offsetWidth;
   }
   const totals = monthlyTotals(items);
   const max = Math.max(...totals);
-  chart.innerHTML = totals.map((cents, i) => {
-    const pct = max ? (cents / max) * 100 : 0; // a 0 queda la raya de min-height
-    return `<button type="button" data-month="${i}" aria-label="${MONTHS[i]}: ${formatCents(cents)}">
-      <span class="bar-area"><i style="height:${pct}%"></i></span>
-      <span class="ini" aria-hidden="true">${MONTHS[i][0]}</span>
-    </button>`;
-  }).join('');
+  chart.querySelectorAll('button').forEach((button, i) => {
+    button.setAttribute('aria-label', `${MONTHS[i]}: ${formatCents(totals[i])}`);
+    // A 0 queda la raya de min-height.
+    button.querySelector('i').style.height = `${max ? (totals[i] / max) * 100 : 0}%`;
+  });
 }
 
 function renderCategories(items, total) {
@@ -141,6 +171,39 @@ function renderList(items, loading, key) {
   }).join('');
 }
 
+// ---------- Hojas inferiores (añadir/editar y menú) ----------
+
+/** Cierres en curso por id de hoja, para cancelarlos si se vuelve a abrir antes de que acaben. */
+const pendingClose = new Map();
+
+/** Abre una hoja: el fondo se oscurece y la hoja sube (animaciones en styles.css). */
+function openBackdrop(id) {
+  const el = $(id);
+  el.removeEventListener('animationend', pendingClose.get(id));
+  pendingClose.delete(id);
+  el.classList.remove('closing');
+  el.classList.add('open');
+}
+
+/**
+ * Cierra con la animación inversa. La hoja sigue en pantalla (clase `closing`) hasta que acaba la
+ * animación del fondo; solo entonces se quita `open` y desaparece. Con "reducir movimiento" la
+ * animación dura casi 0 pero sigue terminando, así que animationend llega igual.
+ */
+function closeBackdrop(id) {
+  const el = $(id);
+  if (!el.classList.contains('open') || el.classList.contains('closing')) return;
+  const done = (e) => {
+    if (e.target !== el) return; // también llega el animationend de la hoja hija (burbujea)
+    el.removeEventListener('animationend', done);
+    pendingClose.delete(id);
+    el.classList.remove('open', 'closing');
+  };
+  pendingClose.set(id, done);
+  el.addEventListener('animationend', done);
+  el.classList.add('closing');
+}
+
 // ---------- Hoja de añadir / editar ----------
 
 let editingId = null;
@@ -157,11 +220,11 @@ export function openSheet(gasto = null) {
   $('fDate').value = gasto?.date ?? todayIso();
   $('fCat').value = gasto?.category ?? CATEGORIES[0].id;
   $('fAmount').classList.remove('invalid');
-  $('sheetBg').classList.add('open');
+  openBackdrop('sheetBg');
   if (!gasto) setTimeout(() => $('fConcept').focus(), 50);
 }
 
-export const closeSheet = () => $('sheetBg').classList.remove('open');
+export const closeSheet = () => closeBackdrop('sheetBg');
 export const editingGastoId = () => editingId;
 
 /** Devuelve { id, gasto } listo para guardar, o null si el importe no es válido. */
@@ -185,10 +248,10 @@ export function readSheet() {
 
 export function openMenu(email) {
   $('userEmail').textContent = email ?? '';
-  $('menuBg').classList.add('open');
+  openBackdrop('menuBg');
 }
 
-export const closeMenu = () => $('menuBg').classList.remove('open');
+export const closeMenu = () => closeBackdrop('menuBg');
 export const setDataBox = (text) => { $('dataBox').value = text; };
 export const getDataBox = () => $('dataBox').value;
 
