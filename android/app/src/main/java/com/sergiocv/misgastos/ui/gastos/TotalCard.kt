@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -23,10 +24,17 @@ import com.sergiocv.misgastos.model.Trend
 import com.sergiocv.misgastos.model.formatCents
 import com.sergiocv.misgastos.ui.theme.MisGastosTheme
 import com.sergiocv.misgastos.ui.theme.misGastosColors
+import com.sergiocv.misgastos.ui.theme.totalBrush
+
+/** Cuánto sube la tarjeta flotante sobre el borde de abajo del bloque del total. */
+val FloatingCardOverlap = 34.dp
 
 /**
- * Tarjeta de color primario con el total del periodo ("TOTAL · DICIEMBRE", importe, nº de
- * movimientos) y, si hay [comparison], la píldora con la variación frente al periodo anterior.
+ * Bloque del total del rediseño B: continúa el degradado de la cabecera fija (empieza en su tono
+ * intermedio, ver totalBrush) a todo el ancho y acaba con las esquinas de abajo redondeadas.
+ * Contiene "TOTAL · DICIEMBRE", el importe, el nº de movimientos y, si hay [comparison], la
+ * píldora. Abajo deja SIEMPRE el hueco donde monta la tarjeta flotante: si dependiera de si hay
+ * tarjeta, el bloque cambiaría de alto al llegar los datos y la pantalla daría un salto.
  */
 @Composable
 fun TotalCard(
@@ -36,29 +44,34 @@ fun TotalCard(
     comparison: Comparison?,
     modifier: Modifier = Modifier,
 ) {
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    // Blanco fijo, no onPrimary: en tema oscuro onPrimary es verde muy oscuro y sobre el
+    // degradado oscuro no se leería. Blanco sobre el degradado: ≥ 4,5:1 (ver Color.kt).
+    val textColor = Color.White
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp))
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .background(
+                misGastosColors().totalBrush(),
+                RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+            )
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = FloatingCardOverlap + 14.dp),
     ) {
         Text(
             caption.uppercase(),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = onPrimary.copy(alpha = 0.85f),
+            color = textColor.copy(alpha = 0.85f),
         )
         Text(
             formatCents(totalCents),
             style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.SemiBold,
-            color = onPrimary,
+            color = textColor,
         )
         Text(
             countLabel,
             style = MaterialTheme.typography.bodyMedium,
-            color = onPrimary.copy(alpha = 0.9f),
+            color = textColor.copy(alpha = 0.9f),
         )
         // La comparación llega un instante después que el total (depende de otra escucha).
         // La clave es "hay o no hay": aparecer y desaparecer se animan (fundido y la tarjeta
@@ -83,7 +96,7 @@ private const val PILL_ENTER_MS = 250
 private const val PILL_EXIT_MS = 150
 
 /**
- * La tarjeta es verde: un ▼ verde encima no se leería. Por eso el texto va sobre una
+ * El bloque es verde: un ▼ verde encima no se leería. Por eso el texto va sobre una
  * píldora del color de fondo (surface), donde rojo, verde y gris tienen contraste ≥ 4,5.
  */
 @Composable

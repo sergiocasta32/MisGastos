@@ -1,13 +1,13 @@
 package com.sergiocv.misgastos.ui.gastos
 
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
@@ -20,12 +20,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.model.Gasto
+import com.sergiocv.misgastos.ui.theme.misGastosColors
 
 /**
  * Todo lo que depende del periodo visible: total (con la comparación), gráfico anual,
@@ -48,10 +52,11 @@ fun PeriodContent(
     LaunchedEffect(state.loading) {
         if (!state.loading) rowsReady = true
     }
+    val hasCard = state.monthlyTotals != null || summary.byCategory.isNotEmpty()
+    // Sin padding lateral en la lista: el bloque del total va de borde a borde. Cada uno de los
+    // demás elementos se pone su propio margen de 16 dp.
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+        modifier = modifier.fillMaxSize(),
         // Hueco al final para que el botón Añadir no tape el último movimiento.
         contentPadding = PaddingValues(bottom = 88.dp),
     ) {
@@ -61,27 +66,26 @@ fun PeriodContent(
                 totalCents = summary.totalCents,
                 countLabel = summary.countLabel,
                 comparison = state.comparison,
-                modifier = Modifier.padding(bottom = 16.dp),
             )
         }
-        // Solo en la vista Anual (en Mensual monthlyTotals es null).
-        state.monthlyTotals?.let { totals ->
-            item(key = "year-chart") {
-                YearChart(
-                    totals = totals,
+        if (hasCard) {
+            item(key = "floating-card") {
+                FloatingCard(
+                    state = state,
+                    animate = rowsReady,
                     onMonthClick = onMonthClick,
-                    modifier = Modifier.padding(bottom = 16.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .overlapAbove(FloatingCardOverlap),
                 )
             }
         }
-        if (summary.byCategory.isNotEmpty()) {
-            item(key = "categories-label") { SectionLabel(stringResource(R.string.gastos_by_category)) }
-            items(summary.byCategory, key = { "category-${it.category.id}" }) {
-                CategoryTotalRow(it, rowAnimation(rowsReady))
-            }
-            item(key = "categories-space") { Spacer(Modifier.height(16.dp)) }
+        item(key = "list-label") {
+            SectionLabel(
+                stringResource(R.string.gastos_movements),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+            )
         }
-        item(key = "list-label") { SectionLabel(stringResource(R.string.gastos_movements)) }
         if (summary.items.isEmpty()) {
             item(key = "empty") {
                 Text(
@@ -95,14 +99,65 @@ fun PeriodContent(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 32.dp),
+                        .padding(horizontal = 16.dp, vertical = 32.dp),
                 )
             }
         } else {
             items(summary.items, key = { it.id }) { gasto ->
-                GastoRow(gasto, rowAnimation(rowsReady).clickable { onEdit(gasto) })
+                GastoRow(
+                    gasto = gasto,
+                    onClick = { onEdit(gasto) },
+                    modifier = rowAnimation(rowsReady).padding(horizontal = 16.dp, vertical = 3.dp),
+                )
             }
         }
+    }
+}
+
+private val FloatingCardShape = RoundedCornerShape(18.dp)
+
+/**
+ * Tarjeta blanca que "flota" sobre el borde de abajo del bloque del total: en la vista Anual el
+ * gráfico de 12 barras y, si hay gastos, "Por categoría" (barra repartida + chips).
+ */
+@Composable
+private fun FloatingCard(
+    state: GastosUiState,
+    animate: Boolean,
+    onMonthClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(8.dp, FloatingCardShape)
+            .background(misGastosColors().card, FloatingCardShape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        state.monthlyTotals?.let { totals ->
+            YearChart(totals = totals, onMonthClick = onMonthClick)
+        }
+        val byCategory = state.summary.byCategory
+        if (byCategory.isNotEmpty()) {
+            SectionLabel(
+                stringResource(R.string.gastos_by_category),
+                Modifier.padding(top = if (state.monthlyTotals != null) 12.dp else 0.dp),
+            )
+            CategorySummary(byCategory, animate = animate)
+        }
+    }
+}
+
+/**
+ * Sube el elemento [overlap] por encima de donde le toca y descuenta ese mismo alto de lo que
+ * ocupa: se monta sobre el elemento anterior SIN dejar un hueco vacío debajo (un offset solo
+ * lo movería y dejaría el hueco). Funciona porque la lista pinta en orden: este va encima.
+ */
+private fun Modifier.overlapAbove(overlap: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val overlapPx = overlap.roundToPx()
+    layout(placeable.width, (placeable.height - overlapPx).coerceAtLeast(0)) {
+        placeable.place(0, -overlapPx)
     }
 }
 
@@ -128,12 +183,12 @@ private fun LazyItemScope.rowAnimation(enabled: Boolean): Modifier =
 
 /** Título de sección en mayúsculas pequeñas: "POR CATEGORÍA", "MOVIMIENTOS". */
 @Composable
-private fun SectionLabel(text: String) {
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text.uppercase(),
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        modifier = modifier.padding(top = 2.dp, bottom = 8.dp),
     )
 }

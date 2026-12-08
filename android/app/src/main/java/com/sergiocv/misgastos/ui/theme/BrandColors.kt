@@ -20,6 +20,8 @@ data class MisGastosColors(
     val screenBackground: Color,
     val card: Color,
     val trendUp: Color,
+    /** Opacidad del color de la categoría en el fondo de sus chips (más alta en oscuro). */
+    val chipTintAlpha: Float,
 )
 
 private val LightBrand = MisGastosColors(
@@ -29,6 +31,7 @@ private val LightBrand = MisGastosColors(
     screenBackground = ScreenBackgroundLight,
     card = CardLight,
     trendUp = TrendUpLight,
+    chipTintAlpha = 0.12f,
 )
 
 private val DarkBrand = MisGastosColors(
@@ -38,6 +41,7 @@ private val DarkBrand = MisGastosColors(
     screenBackground = ScreenBackgroundDark,
     card = CardDark,
     trendUp = TrendUpDark,
+    chipTintAlpha = 0.24f,
 )
 
 /**
