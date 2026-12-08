@@ -61,4 +61,25 @@ class GastoSummaryTest {
             summary.byCategory,
         )
     }
+
+    @Test
+    fun monthlyTotals_empty_twelveZeros() {
+        assertEquals(List(12) { 0L }, monthlyTotals(emptyList()))
+    }
+
+    @Test
+    fun monthlyTotals_sumsByMonth() {
+        val totals = monthlyTotals(
+            listOf(
+                gasto("a", cents = 100, date = LocalDate.of(2026, 1, 5)),
+                gasto("b", cents = 250, date = LocalDate.of(2026, 1, 31)),
+                gasto("c", cents = 700, date = LocalDate.of(2026, 12, 1)),
+            ),
+        )
+
+        assertEquals(12, totals.size)
+        assertEquals(350L, totals[0])
+        assertEquals(700L, totals[11])
+        assertEquals(1050L, totals.sum())
+    }
 }
