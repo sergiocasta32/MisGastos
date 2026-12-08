@@ -7,6 +7,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
 import com.sergiocv.misgastos.data.AuthRepository
+import com.sergiocv.misgastos.data.FirestoreGastosRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.ThemeRepository
 import com.sergiocv.misgastos.data.settingsDataStore
@@ -28,7 +29,8 @@ class AppContainer(context: Context) {
         webClientId = context.getString(R.string.default_web_client_id),
     )
 
-    val gastosRepository = GastosRepository(firestore)
+    // Tipo de la interfaz: quien lo use no sabe (ni le importa) que detrás está Firestore.
+    val gastosRepository: GastosRepository = FirestoreGastosRepository(firestore)
 
     val themeRepository = ThemeRepository(context.settingsDataStore)
 }

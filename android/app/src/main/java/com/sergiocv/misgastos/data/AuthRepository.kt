@@ -13,13 +13,14 @@ import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 /** Sesión de Firebase Auth con la cuenta de Google del móvil (Credential Manager). */
 class AuthRepository(
     private val auth: FirebaseAuth,
     private val webClientId: String,
-) {
+) : UserSession {
 
     /**
      * Usuario actual, y cada cambio de sesión (entrar, salir, sesión caducada).
@@ -31,8 +32,10 @@ class AuthRepository(
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 
+    override val uid: Flow<String?> = currentUser.map { it?.uid }
+
     /** uid del usuario con sesión en este momento, o null si no hay sesión. */
-    val currentUid: String?
+    override val currentUid: String?
         get() = auth.currentUser?.uid
 
     /**

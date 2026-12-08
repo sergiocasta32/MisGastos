@@ -92,8 +92,10 @@ android/app/src/main/java/com/sergiocv/misgastos/
 ├── model/                    # Kotlin puro, sin Android ni Firebase: céntimos,
 │                             #   categorías, fechas, periodos, resumen, validación
 ├── data/
+│   ├── GastosRepository.kt   # interfaz: gastos del periodo como Flow + escrituras
+│   ├── FirestoreGastosRepository.kt  # su implementación con Firestore (snapshots)
+│   ├── UserSession.kt        # interfaz: uid de la sesión
 │   ├── AuthRepository.kt     # login con Google (Credential Manager → Firebase Auth)
-│   ├── GastosRepository.kt   # Firestore: snapshots del periodo como Flow
 │   ├── GastoMapper.kt        # documento de Firestore ⇄ Gasto
 │   └── ThemeRepository.kt    # tema elegido, guardado en el móvil con DataStore
 └── ui/
@@ -105,7 +107,8 @@ android/app/src/main/java/com/sergiocv/misgastos/
 - Los repositorios exponen `Flow` (con `callbackFlow` sobre `addSnapshotListener`); el ViewModel los combina en un `StateFlow` de estado de pantalla que Compose observa.
 - La caché offline de Firestore viene activada por defecto en Android: se puede añadir, editar y borrar sin conexión y se sincroniza al volver la red.
 - Mismo modelo, mismas categorías y mismos colores que la web.
-- Tests unitarios (JUnit) del modelo y del mapper en `app/src/test/`.
+- `GastosViewModel` depende de interfaces (`GastosRepository`, `UserSession`), no de Firebase: se testea en la JVM con dobles falsos escritos a mano y `kotlinx-coroutines-test`, sin librerías de mocks.
+- Tests unitarios (JUnit) del modelo, del mapper y del ViewModel en `app/src/test/`.
 
 ## Stack
 
