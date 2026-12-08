@@ -51,7 +51,7 @@ export function render({
     ? compareTotals(total, sumCents(previousGastos), view, shiftDate(view, cur, -1))
     : null, key);
   renderYearChart(view, cur, items);
-  renderCategories(items, total);
+  renderCategories(items, total, key);
   renderList(items, loading, key);
 }
 
@@ -125,20 +125,50 @@ function renderYearChart(view, cur, items) {
   });
 }
 
-function renderCategories(items, total) {
+let lastCatsKey = null;
+
+/**
+ * "Por categoría": una barra repartida por colores y debajo un chip por categoría (icono,
+ * nombre, importe) de mayor a menor. Los tramos de la barra van en el orden FIJO de CATEGORIES:
+ * así cada categoría ocupa siempre su sitio y, si cambia su importe, su tramo cambia de ancho
+ * suave (transición CSS) en vez de saltar de posición. Para que haya transición, la barra se
+ * crea una vez por periodo (con sus anchos finales: la primera carga no se anima) y luego solo
+ * se actualizan los anchos. Los chips se repintan siempre, sin animación.
+ */
+function renderCategories(items, total, key) {
+  const cats = $('cats');
   const byCat = new Map();
-  items.forEach((g) => byCat.set(g.category, (byCat.get(g.category) ?? 0) + g.amountCents));
+  items.forEach((g) => {
+    const id = categoryById(g.category).id; // un id desconocido cuenta como "otros", como en su icono
+    byCat.set(id, (byCat.get(id) ?? 0) + g.amountCents);
+  });
+  if (!byCat.size) {
+    cats.innerHTML = ''; // vacío: la tarjeta flotante se oculta sola (:has en styles.css)
+    lastCatsKey = null;
+    return;
+  }
+
+  if (key !== lastCatsKey || !cats.querySelector('.share-bar')) {
+    cats.innerHTML = '<h2>Por categoría</h2><div class="share-bar">'
+      + CATEGORIES.map((c) => `<i data-cat="${c.id}" style="background:${c.color}"></i>`).join('')
+      + '</div><div class="chips"></div>';
+    lastCatsKey = key;
+  }
+  let anyBefore = false;
+  cats.querySelectorAll('.share-bar i').forEach((segment) => {
+    const cents = byCat.get(segment.dataset.cat) ?? 0;
+    segment.style.width = `${total ? (cents / total) * 100 : 0}%`;
+    // Hueco de 2 px solo delante de un tramo visible que tiene otro visible antes (con `gap`,
+    // las categorías a 0 también dejarían su hueco).
+    segment.classList.toggle('after', cents > 0 && anyBefore);
+    if (cents > 0) anyBefore = true;
+  });
+
   const ordered = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
-  $('cats').innerHTML = ordered.length
-    ? '<h2>Por categoría</h2>' + ordered.map(([id, cents]) => {
-      const c = categoryById(id);
-      const pct = total ? Math.round((cents / total) * 100) : 0;
-      return `<div class="catrow"><span class="dot" style="background:${c.color}"></span>
-        <span class="name">${c.name}</span>
-        <span class="bar"><i style="width:${pct}%;background:${c.color}"></i></span>
-        <span class="val">${formatCents(cents)}</span></div>`;
-    }).join('')
-    : '';
+  cats.querySelector('.chips').innerHTML = ordered.map(([id, cents]) => {
+    const c = categoryById(id);
+    return `<span class="chip" style="--cat:${c.color}"><span class="ci" aria-hidden="true">${c.icon}</span>${c.name} <b>${formatCents(cents)}</b></span>`;
+  }).join('');
 }
 
 /**
@@ -167,7 +197,7 @@ function renderList(items, loading, key) {
     const day = `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3).toLowerCase()}`;
     const pending = g.pending ? ' · <span class="pending">sin sincronizar</span>' : '';
     return `<div class="mov${isNew(g.id) ? ' enter' : ''}" data-id="${escapeHtml(g.id)}" role="button" tabindex="0" title="Editar">
-      <span class="ico" style="background:${c.color}22">${c.icon}</span>
+      <span class="ico" style="background:${c.color}">${c.icon}</span>
       <span class="mid"><div class="t">${escapeHtml(g.concept)}</div><div class="d">${c.name} · ${day}${pending}</div></span>
       <span class="amt">${formatCents(g.amountCents)}</span>
       <button class="del" data-id="${escapeHtml(g.id)}" title="Borrar" aria-label="Borrar">×</button>
