@@ -1,3 +1,46 @@
 <resources>
     <string name="app_name">Mis Gastos</string>
+
+    <!-- Comunes -->
+    <string name="accept">Aceptar</string>
+    <string name="cancel">Cancelar</string>
+
+    <!-- Login -->
+    <string name="login_tagline">Controla tus gastos mensuales y anuales.</string>
+    <string name="login_sign_in">Entrar con Google</string>
+
+    <!-- Pantalla principal -->
+    <string name="gastos_change_theme">Cambiar tema</string>
+    <string name="gastos_menu">Menú</string>
+    <string name="gastos_sign_out">Cerrar sesión</string>
+    <string name="gastos_add">Añadir</string>
+    <string name="gastos_mode_month">Mensual</string>
+    <string name="gastos_mode_year">Anual</string>
+    <string name="gastos_previous_period">Periodo anterior</string>
+    <string name="gastos_next_period">Periodo siguiente</string>
+    <string name="gastos_by_category">Por categoría</string>
+    <string name="gastos_movements">Movimientos</string>
+    <string name="gastos_loading">Cargando…</string>
+    <string name="gastos_empty">No hay gastos en este periodo.\nPulsa + para añadir el primero.</string>
+    <string name="row_not_synced">sin sincronizar</string>
+
+    <!-- Hoja de añadir / editar -->
+    <string name="sheet_new_title">Nuevo gasto</string>
+    <string name="sheet_edit_title">Editar gasto</string>
+    <string name="sheet_amount_label">Importe (€)</string>
+    <string name="sheet_amount_invalid">Importe no válido</string>
+    <string name="sheet_concept_label">Concepto</string>
+    <string name="sheet_date_label">Fecha</string>
+    <string name="sheet_category_label">Categoría</string>
+    <string name="sheet_save">Guardar gasto</string>
+    <string name="sheet_delete">Borrar gasto</string>
+    <string name="sheet_delete_title">¿Borrar «%1$s»?</string>
+    <string name="sheet_delete_confirm">Borrar</string>
+
+    <!-- Errores (los emiten los ViewModels como id de recurso) -->
+    <string name="error_no_google_account">No hay ninguna cuenta de Google en el móvil</string>
+    <string name="error_sign_in">No se pudo iniciar sesión</string>
+    <string name="error_save_rejected">El servidor rechazó el gasto. No se ha guardado.</string>
+    <string name="error_delete">No se pudo borrar el gasto</string>
+    <string name="error_load">No se pudieron cargar los gastos</string>
 </resources>

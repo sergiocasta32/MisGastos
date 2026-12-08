@@ -29,8 +29,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.model.CONCEPT_MAX
 import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Gasto
@@ -75,7 +77,7 @@ fun GastoSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                if (gasto == null) "Nuevo gasto" else "Editar gasto",
+                stringResource(if (gasto == null) R.string.sheet_new_title else R.string.sheet_edit_title),
                 style = MaterialTheme.typography.titleLarge,
             )
 
@@ -85,9 +87,9 @@ fun GastoSheet(
                     amount = it
                     amountError = false
                 },
-                label = { Text("Importe (€)") },
+                label = { Text(stringResource(R.string.sheet_amount_label)) },
                 isError = amountError,
-                supportingText = { if (amountError) Text("Importe no válido") },
+                supportingText = { if (amountError) Text(stringResource(R.string.sheet_amount_invalid)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
@@ -96,7 +98,7 @@ fun GastoSheet(
             OutlinedTextField(
                 value = concept,
                 onValueChange = { if (it.length <= CONCEPT_MAX) concept = it },
-                label = { Text("Concepto") },
+                label = { Text(stringResource(R.string.sheet_concept_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -106,7 +108,7 @@ fun GastoSheet(
                 OutlinedTextField(
                     value = "${date.shortLabel()} ${date.year}",
                     onValueChange = {},
-                    label = { Text("Fecha") },
+                    label = { Text(stringResource(R.string.sheet_date_label)) },
                     readOnly = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -117,7 +119,7 @@ fun GastoSheet(
                 )
             }
 
-            Text("Categoría", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.sheet_category_label), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Category.entries.forEach { option ->
                     FilterChip(
@@ -132,7 +134,7 @@ fun GastoSheet(
                 onClick = { amountError = !onSave(concept, amount, category, date) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Guardar gasto")
+                Text(stringResource(R.string.sheet_save))
             }
 
             if (gasto != null) {
@@ -140,7 +142,7 @@ fun GastoSheet(
                     onClick = { confirmDelete = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Borrar gasto", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.sheet_delete), color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -157,10 +159,10 @@ fun GastoSheet(
                         pickerState.selectedDateMillis?.let { date = utcMillisToLocalDate(it) }
                         showDatePicker = false
                     },
-                ) { Text("Aceptar") }
+                ) { Text(stringResource(R.string.accept)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancelar") }
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) }
             },
         ) {
             DatePicker(state = pickerState)
@@ -170,17 +172,19 @@ fun GastoSheet(
     if (confirmDelete && gasto != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("¿Borrar «${gasto.concept}»?") },
+            title = { Text(stringResource(R.string.sheet_delete_title, gasto.concept)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         confirmDelete = false
                         onDelete(gasto)
                     },
-                ) { Text("Borrar", color = MaterialTheme.colorScheme.error) }
+                ) {
+                    Text(stringResource(R.string.sheet_delete_confirm), color = MaterialTheme.colorScheme.error)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") }
+                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

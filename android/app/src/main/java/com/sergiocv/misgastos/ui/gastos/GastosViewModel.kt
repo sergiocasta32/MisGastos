@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sergiocv.misgastos.MisGastosApplication
+import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.data.AuthRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.model.Category
@@ -52,10 +53,13 @@ class GastosViewModel(
     /** Hoja de añadir/editar abierta (null = cerrada). */
     private val editor = MutableStateFlow<EditorState?>(null)
 
-    private val messageChannel = Channel<String>(Channel.BUFFERED)
+    private val messageChannel = Channel<Int>(Channel.BUFFERED)
 
-    /** Avisos de una sola vez para el Snackbar (no forman parte del estado). */
-    val messages: Flow<String> = messageChannel.receiveAsFlow()
+    /**
+     * Avisos de una sola vez para el Snackbar (no forman parte del estado).
+     * Son ids de strings.xml: el ViewModel no tiene Context para leer textos; la pantalla los resuelve.
+     */
+    val messages: Flow<Int> = messageChannel.receiveAsFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<GastosUiState> =
@@ -116,7 +120,7 @@ class GastosViewModel(
         }
         write.addOnFailureListener { error ->
             Log.w(TAG, "Saving expense failed", error)
-            messageChannel.trySend("El servidor rechazó el gasto. No se ha guardado.")
+            messageChannel.trySend(R.string.error_save_rejected)
         }
 
         editor.value = null
@@ -129,7 +133,7 @@ class GastosViewModel(
         val uid = auth.currentUid ?: return
         gastos.delete(uid, gasto.id).addOnFailureListener { error ->
             Log.w(TAG, "Deleting expense failed", error)
-            messageChannel.trySend("No se pudo borrar el gasto")
+            messageChannel.trySend(R.string.error_delete)
         }
         editor.value = null
     }
@@ -142,7 +146,7 @@ class GastosViewModel(
             .onStart { emit(emptyState(period, loading = true)) }
             .catch { error ->
                 Log.w(TAG, "Listening to expenses failed", error)
-                messageChannel.trySend("No se pudieron cargar los gastos")
+                messageChannel.trySend(R.string.error_load)
                 emit(emptyState(period, loading = false))
             }
     }
