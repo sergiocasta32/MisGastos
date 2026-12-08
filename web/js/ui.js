@@ -1,7 +1,7 @@
 // Vista: pinta el estado y lee formularios. No sabe nada de Firebase.
 import {
-  CATEGORIES, MONTHS, categoryById, centsToInput, formatCents,
-  parseEurosToCents, parseIsoDate, todayIso,
+  CATEGORIES, MONTHS, categoryById, centsToInput, compareTotals, formatCents,
+  monthlyTotals, parseEurosToCents, parseIsoDate, shiftDate, todayIso,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,7 +19,11 @@ export function showScreen(screen) {
 
 const byNewest = (a, b) => b.date.localeCompare(a.date) || b.createdMs - a.createdMs;
 
-export function render({ view, cur, gastos, loading }) {
+const sumCents = (gastos) => gastos.reduce((sum, g) => sum + g.amountCents, 0);
+
+export function render({
+  view, cur, gastos, loading, loadFailed, previousGastos,
+}) {
   $('periodLabel').textContent = view === 'month'
     ? `${MONTHS[cur.getMonth()]} ${cur.getFullYear()}`
     : String(cur.getFullYear());
@@ -28,14 +32,46 @@ export function render({ view, cur, gastos, loading }) {
   });
 
   const items = [...gastos].sort(byNewest);
-  const total = items.reduce((sum, g) => sum + g.amountCents, 0);
+  const total = sumCents(items);
   $('total').textContent = formatCents(total);
   $('totalSub').textContent = items.length
     ? `${items.length} movimiento${items.length > 1 ? 's' : ''}`
     : 'Sin movimientos';
 
+  // Visible cargando o fallido → su total de 0 no es real: no se compara.
+  const comparable = !loading && !loadFailed && previousGastos !== null;
+  renderComparison(comparable
+    ? compareTotals(total, sumCents(previousGastos), view, shiftDate(view, cur, -1))
+    : null);
+  renderYearChart(view, items);
   renderCategories(items, total);
   renderList(items, loading);
+}
+
+function renderComparison(comparison) {
+  const el = $('totalCmp');
+  el.hidden = !comparison;
+  el.textContent = comparison?.text ?? '';
+  el.className = comparison ? `cmp ${comparison.trend}` : 'cmp';
+}
+
+/** 12 barras (enero → diciembre) proporcionales al mes de mayor gasto; solo en la vista anual. */
+function renderYearChart(view, items) {
+  const chart = $('yearChart');
+  chart.hidden = view !== 'year';
+  if (chart.hidden) {
+    chart.innerHTML = '';
+    return;
+  }
+  const totals = monthlyTotals(items);
+  const max = Math.max(...totals);
+  chart.innerHTML = totals.map((cents, i) => {
+    const pct = max ? (cents / max) * 100 : 0; // a 0 queda la raya de min-height
+    return `<button type="button" data-month="${i}" aria-label="${MONTHS[i]}: ${formatCents(cents)}">
+      <span class="bar-area"><i style="height:${pct}%"></i></span>
+      <span class="ini" aria-hidden="true">${MONTHS[i][0]}</span>
+    </button>`;
+  }).join('');
 }
 
 function renderCategories(items, total) {

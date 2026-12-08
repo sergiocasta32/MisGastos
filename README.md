@@ -17,6 +17,7 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
 
 - Inicio de sesión con Google.
 - Vista **mensual** y **anual**: total gastado, desglose por categoría y lista de movimientos.
+- Comparación con el periodo anterior (▲/▼ y porcentaje) y gráfico de barras por meses en la vista anual.
 - Añadir, editar y borrar gastos desde una hoja inferior.
 - **Sincronización en tiempo real** entre dispositivos.
 - **Funciona sin conexión**: los gastos creados offline se guardan en local y se suben al recuperar la red.

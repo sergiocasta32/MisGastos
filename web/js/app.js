@@ -3,7 +3,9 @@ import { signInWithGoogle, signOutUser, watchAuth } from './auth.js';
 import {
   createGasto, deleteGasto, exportGastos, importGastos, updateGasto, watchGastos,
 } from './db.js';
-import { normalizeImported, parseIsoDate, periodRange } from './model.js';
+import {
+  normalizeImported, parseIsoDate, periodRange, shiftDate,
+} from './model.js';
 import * as ui from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +16,10 @@ const state = {
   cur: new Date(), // cualquier día dentro del periodo visible
   gastos: [],
   loading: true,
-  unsubscribe: null, // para dejar de escuchar el periodo anterior
+  loadFailed: false, // la escucha del periodo visible falló: la lista vacía no es "sin gastos"
+  previousGastos: null, // gastos del periodo anterior (comparación); null = cargando o falló
+  unsubscribe: null, // para dejar de escuchar el periodo visible al cambiar de periodo
+  unsubscribePrevious: null, // ídem para la escucha del periodo anterior
 };
 
 const render = () => ui.render(state);
@@ -47,17 +52,21 @@ $('logoutBtn').onclick = () => {
   signOutUser().catch(reportError('No se pudo cerrar sesión'));
 };
 
-// ---------- Escucha del periodo visible ----------
+// ---------- Escucha del periodo visible (y del anterior, para la comparación) ----------
 
 function stopListening() {
   state.unsubscribe?.();
   state.unsubscribe = null;
+  state.unsubscribePrevious?.();
+  state.unsubscribePrevious = null;
 }
 
 function listenToPeriod() {
   stopListening();
   state.gastos = [];
   state.loading = true;
+  state.loadFailed = false;
+  state.previousGastos = null;
   render();
   state.unsubscribe = watchGastos(
     state.user.uid,
@@ -69,8 +78,24 @@ function listenToPeriod() {
     },
     (error) => {
       state.loading = false;
+      state.loadFailed = true;
       render();
       reportError('No se pudieron cargar los gastos')(error);
+    },
+  );
+  // Escucha independiente: el total y la lista nunca esperan a esta.
+  // Si falla, solo consola: la escucha principal ya avisa de los problemas reales.
+  state.unsubscribePrevious = watchGastos(
+    state.user.uid,
+    periodRange(state.view, shiftDate(state.view, state.cur, -1)),
+    (gastos) => {
+      state.previousGastos = gastos;
+      render();
+    },
+    (error) => {
+      console.error(error);
+      state.previousGastos = null;
+      render();
     },
   );
 }
@@ -81,16 +106,22 @@ function goToPeriodOf(date) {
   if (!same) listenToPeriod();
 }
 
-// Siempre al día 1: con setMonth() un 31 de marzo "menos un mes" daría 3 de marzo.
 function shiftPeriod(step) {
-  const y = state.cur.getFullYear();
-  const m = state.cur.getMonth();
-  state.cur = state.view === 'month' ? new Date(y, m + step, 1) : new Date(y + step, m, 1);
+  state.cur = shiftDate(state.view, state.cur, step);
   listenToPeriod();
 }
 
 $('prev').onclick = () => shiftPeriod(-1);
 $('next').onclick = () => shiftPeriod(1);
+
+// Gráfico anual: pulsar una barra abre ese mes del año visible en la vista mensual.
+$('yearChart').onclick = (e) => {
+  const bar = e.target.closest('button[data-month]');
+  if (!bar) return;
+  state.view = 'month';
+  state.cur = new Date(state.cur.getFullYear(), Number(bar.dataset.month), 1);
+  listenToPeriod();
+};
 document.querySelectorAll('.seg button').forEach((btn) => {
   btn.onclick = () => {
     if (state.view === btn.dataset.view) return;
