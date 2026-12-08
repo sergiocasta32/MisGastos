@@ -1,10 +1,11 @@
 // Orquestador: estado de la app + conexión entre la UI y los datos.
 import { signInWithGoogle, signOutUser, watchAuth } from './auth.js';
 import {
-  createGasto, deleteGasto, exportGastos, importGastos, updateGasto, watchGastos,
+  createGasto, deleteGasto, exportGastos, importGastos, updateGasto, watchGastos, watchOldestDate,
 } from './db.js';
 import {
-  normalizeImported, parseIsoDate, periodRange, periodTransition, shiftDate,
+  availableYears, defaultComparedYears, normalizeImported, parseIsoDate, periodRange,
+  periodTransition, shiftDate, toggleComparedYear, yearSeries,
 } from './model.js';
 import * as ui from './ui.js';
 
@@ -21,6 +22,14 @@ const state = {
   unsubscribe: null, // para dejar de escuchar el periodo visible al cambiar de periodo
   unsubscribePrevious: null, // ídem para la escucha del periodo anterior
   shownPeriod: null, // { view, start } del periodo pintado, para saber hacia dónde animar el cambio
+  // ---- Gráfico anual: comparación de años ----
+  oldestYear: null, // año del gasto más antiguo (null = no hay, aún no se sabe o falló)
+  unsubscribeOldest: null,
+  userCompared: null, // años elegidos con los chips, en orden de encendido; null = los de por defecto
+  availableYears: [], // chips (del más reciente al más antiguo); los calcula syncComparedYears()
+  selectedYears: [], // años comparados encendidos (sin el visible); ídem
+  comparedLines: new Map(), // año → { status: 'loading' | 'ok' | 'failed', totals }
+  unsubscribeCompared: new Map(), // año → función para dejar de escucharlo
 };
 
 const render = () => ui.render(state);
@@ -34,10 +43,30 @@ const reportError = (message) => (error) => {
 
 watchAuth((user) => {
   stopListening();
+  state.unsubscribeOldest?.();
+  state.unsubscribeOldest = null;
+  state.oldestYear = null;
   state.user = user;
   state.shownPeriod = null; // al entrar, el primer periodo aparece sin animación
   ui.showScreen(user ? 'in' : 'out');
-  if (user) listenToPeriod();
+  if (!user) return;
+  // El gasto más antiguo se escucha durante toda la sesión (una lectura): dice desde qué año
+  // ofrecer la comparación en el gráfico anual. Si falla, solo consola: sin aviso.
+  state.unsubscribeOldest = watchOldestDate(
+    user.uid,
+    (iso) => {
+      state.oldestYear = iso ? Number(iso.slice(0, 4)) : null;
+      syncComparedYears();
+      render();
+    },
+    (error) => {
+      console.error(error);
+      state.oldestYear = null;
+      syncComparedYears();
+      render();
+    },
+  );
+  listenToPeriod();
 });
 
 $('loginBtn').onclick = () => {
@@ -61,6 +90,7 @@ function stopListening() {
   state.unsubscribe = null;
   state.unsubscribePrevious?.();
   state.unsubscribePrevious = null;
+  stopComparedYears();
 }
 
 function listenToPeriod() {
@@ -69,6 +99,9 @@ function listenToPeriod() {
   state.loading = true;
   state.loadFailed = false;
   state.previousGastos = null;
+  // La selección de años comparados es de ESE año: con otro periodo, vuelve a la de por defecto.
+  state.userCompared = null;
+  syncComparedYears();
   render();
   // Entrada animada del contenido según hacia dónde se ha ido (adelante, atrás, otra vista).
   const next = { view: state.view, start: periodRange(state.view, state.cur).start };
@@ -104,6 +137,67 @@ function listenToPeriod() {
       render();
     },
   );
+}
+
+// ---------- Gráfico anual: años comparados (una escucha por año encendido) ----------
+
+function stopComparedYears() {
+  state.unsubscribeCompared.forEach((unsubscribe) => unsubscribe());
+  state.unsubscribeCompared.clear();
+  state.comparedLines.clear();
+}
+
+/**
+ * Recalcula qué años se pueden elegir y cuáles están encendidos, y deja abiertas justo las
+ * escuchas de esos años: cierra las que sobran y abre las que faltan (las que siguen igual no se
+ * tocan, así su línea no parpadea). Fuera de la vista Anual no hay ninguna.
+ */
+function syncComparedYears() {
+  if (state.view !== 'year' || !state.user) {
+    stopComparedYears();
+    state.availableYears = [];
+    state.selectedYears = [];
+    return;
+  }
+  const visibleYear = state.cur.getFullYear();
+  state.availableYears = availableYears(state.oldestYear, new Date().getFullYear(), visibleYear);
+  state.selectedYears = (state.userCompared ?? defaultComparedYears(visibleYear, state.availableYears))
+    .filter((year) => state.availableYears.includes(year));
+
+  state.unsubscribeCompared.forEach((unsubscribe, year) => {
+    if (state.selectedYears.includes(year)) return;
+    unsubscribe();
+    state.unsubscribeCompared.delete(year);
+    state.comparedLines.delete(year);
+  });
+  state.selectedYears.forEach((year) => {
+    if (state.unsubscribeCompared.has(year)) return;
+    state.comparedLines.set(year, { status: 'loading', totals: null });
+    state.unsubscribeCompared.set(year, watchGastos(
+      state.user.uid,
+      periodRange('year', new Date(year, 0, 1)),
+      (gastos) => {
+        state.comparedLines.set(year, { status: 'ok', totals: yearSeries(gastos, year, new Date()) });
+        render();
+      },
+      (error) => {
+        // Solo consola: su línea no aparece y su chip sale apagado (ui.js), sin aviso.
+        console.error(error);
+        state.comparedLines.set(year, { status: 'failed', totals: null });
+        render();
+      },
+    ));
+  });
+}
+
+/** Desde un chip: enciende o apaga la línea de `year` (el visible no se toca). */
+function toggleYear(year) {
+  if (state.view !== 'year' || !state.availableYears.includes(year)) return;
+  const visibleYear = state.cur.getFullYear();
+  const current = state.userCompared ?? defaultComparedYears(visibleYear, state.availableYears);
+  state.userCompared = toggleComparedYear(current, year, visibleYear);
+  syncComparedYears();
+  render();
 }
 
 function goToPeriodOf(date) {

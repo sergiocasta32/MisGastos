@@ -6,7 +6,7 @@
 // hasta volver a tenerla. Por eso la UI no espera a estas promesas: solo las usa
 // para avisar si el servidor rechaza la escritura.
 import {
-  collection, db, deleteDoc, doc, getDocs, onSnapshot, query,
+  collection, db, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query,
   serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from './firebase.js';
 
@@ -38,6 +38,16 @@ export function watchGastos(uid, { start, end }, onData, onError) {
     (snap) => onData(snap.docs.map(toGasto)),
     onError,
   );
+}
+
+/**
+ * Fecha ('YYYY-MM-DD') del gasto más antiguo, en tiempo real; null si no hay ninguno.
+ * Ordena por date y se queda con el primero: una lectura, con el índice automático de un campo.
+ * Sirve para saber desde qué año ofrecer la comparación del gráfico anual.
+ */
+export function watchOldestDate(uid, onData, onError) {
+  const q = query(gastosRef(uid), orderBy('date'), limit(1));
+  return onSnapshot(q, (snap) => onData(snap.docs[0]?.data().date ?? null), onError);
 }
 
 export function createGasto(uid, gasto) {

@@ -117,6 +117,60 @@ export function compareTotals(currentCents, previousCents, view, previousCur) {
   };
 }
 
+// ---------- Gráfico anual: comparación de años (mismas reglas que Android, model/YearLines.kt) ----------
+
+/** Cuántos años se pueden superponer al visible (3 líneas en total). */
+export const MAX_COMPARED_YEARS = 2;
+
+/**
+ * Años que se pueden elegir en los chips, del más reciente al más antiguo: desde el del gasto más
+ * antiguo hasta el año actual (y el visible, si queda fuera). Sin gasto más antiguo, solo el visible.
+ */
+export function availableYears(oldestYear, currentYear, visibleYear) {
+  if (oldestYear == null) return [visibleYear];
+  const years = [];
+  for (let y = Math.max(currentYear, visibleYear); y >= Math.min(oldestYear, visibleYear); y -= 1) years.push(y);
+  return years;
+}
+
+/** Años encendidos por defecto además del visible: el anterior, si se puede elegir. */
+export const defaultComparedYears = (visibleYear, available) =>
+  (available.includes(visibleYear - 1) ? [visibleYear - 1] : []);
+
+/**
+ * Encender o apagar `year`. `compared` va en orden de encendido (el primero, el más antiguo).
+ * El visible no se toca. Si se pasa del límite, se apaga el que lleva más tiempo encendido.
+ */
+export function toggleComparedYear(compared, year, visibleYear) {
+  if (year === visibleYear) return compared;
+  if (compared.includes(year)) return compared.filter((y) => y !== year);
+  return [...compared, year].slice(-MAX_COMPARED_YEARS); // slice(-2): se queda con los 2 últimos
+}
+
+/**
+ * Total por mes de `year` (índice 0 = enero). En el año en curso, los meses posteriores al de
+ * `today` son null (aún no han llegado); un año futuro es todo null. Un 0 en un mes pasado es real.
+ */
+export function yearSeries(gastos, year, today) {
+  const totals = monthlyTotals(gastos.filter((g) => Number(g.date.slice(0, 4)) === year));
+  const todayYear = today.getFullYear();
+  let monthsWithData = 0;
+  if (year < todayYear) monthsWithData = 12;
+  else if (year === todayYear) monthsWithData = today.getMonth() + 1;
+  return totals.map((cents, i) => (i < monthsWithData ? cents : null));
+}
+
+/**
+ * Lo que anuncia el lector de pantalla en un mes, con `lines` ([{ year, totals }]) en orden (la
+ * visible primero): "Marzo: 2026, 780,00 €; 2025, 900,00 €". Sin dato en ninguno: "Abril: sin datos".
+ */
+export function monthAccessibilityLabel(monthIndex, lines) {
+  const parts = lines
+    .filter((l) => l.totals[monthIndex] != null)
+    .map((l) => `${l.year}, ${formatCents(l.totals[monthIndex])}`);
+  return `${MONTHS[monthIndex]}: ${parts.length ? parts.join('; ') : 'sin datos'}`;
+}
+
 // ---------- Validación ----------
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
