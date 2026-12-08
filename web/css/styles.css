@@ -27,7 +27,21 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);line-height:1.45}
-.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 120px}
+.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 120px;overflow-x:clip}
+/* overflow-x:clip y no hidden: recorta el desplazamiento de las animaciones sin crear un
+   contenedor de scroll, así la cabecera sticky sigue funcionando. */
+
+/* cambio de periodo: solo entrada (el contenido viejo ya se repintó en el sitio) */
+@keyframes enter-from-right{from{opacity:0;transform:translateX(32px)}}
+@keyframes enter-from-left{from{opacity:0;transform:translateX(-32px)}}
+@keyframes enter-fade{from{opacity:0}}
+#periodContent.enter-forward{animation:enter-from-right .25s ease-out}
+#periodContent.enter-backward{animation:enter-from-left .25s ease-out}
+#periodContent.enter-fade{animation:enter-fade .25s ease-out}
+
+/* gasto nuevo en el periodo visible */
+@keyframes row-in{from{opacity:0;transform:translateY(-8px)}}
+.mov.enter{animation:row-in .25s ease-out}
 
 header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding-block:16px 10px;z-index:5}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}

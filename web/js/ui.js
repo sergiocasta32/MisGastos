@@ -1,7 +1,7 @@
 // Vista: pinta el estado y lee formularios. No sabe nada de Firebase.
 import {
   CATEGORIES, MONTHS, categoryById, centsToInput, compareTotals, formatCents,
-  monthlyTotals, parseEurosToCents, parseIsoDate, shiftDate, todayIso,
+  monthlyTotals, parseEurosToCents, parseIsoDate, periodRange, shiftDate, todayIso,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,7 +45,24 @@ export function render({
     : null);
   renderYearChart(view, items);
   renderCategories(items, total);
-  renderList(items, loading);
+  renderList(items, loading, `${view}:${periodRange(view, cur).start}`);
+}
+
+const ENTER_CLASSES = ['enter-forward', 'enter-backward', 'enter-fade'];
+
+/**
+ * Entrada animada del contenido del periodo: 'forward' (desde la derecha), 'backward' (desde la
+ * izquierda), 'fade' (otra vista) o 'none'. Solo hay entrada: el contenido viejo ya se ha
+ * repintado en el sitio, no queda nada que pueda "salir".
+ */
+export function animatePeriodChange(kind) {
+  const el = $('periodContent');
+  el.classList.remove(...ENTER_CLASSES);
+  if (kind === 'none') return;
+  // Forzar un reflow: sin esto, quitar y volver a poner la misma clase en el mismo instante
+  // no reinicia la animación (el navegador no llega a ver que se quitó).
+  void el.offsetWidth;
+  el.classList.add(`enter-${kind}`);
 }
 
 function renderComparison(comparison) {
@@ -90,8 +107,20 @@ function renderCategories(items, total) {
     : '';
 }
 
-function renderList(items, loading) {
+/**
+ * Lo último que pintó la lista: de qué periodo era (`key`), si ya había cargado y qué ids tenía.
+ * Sirve para animar solo los gastos nuevos de verdad: nunca en la primera carga de un periodo
+ * ni al cambiar de periodo, solo cuando aparece un id que no estaba en el mismo periodo ya cargado.
+ */
+let lastList = { key: null, loaded: false, ids: new Set() };
+
+function renderList(items, loading, key) {
   const list = $('movs');
+  const canAnimate = lastList.key === key && lastList.loaded;
+  const previousIds = lastList.ids; // se guarda antes de sustituir lastList
+  const isNew = (id) => canAnimate && !previousIds.has(id);
+  lastList = { key, loaded: !loading, ids: new Set(items.map((g) => g.id)) };
+
   if (!items.length) {
     list.innerHTML = loading
       ? '<div class="empty">Cargando…</div>'
@@ -103,7 +132,7 @@ function renderList(items, loading) {
     const d = parseIsoDate(g.date);
     const day = `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3).toLowerCase()}`;
     const pending = g.pending ? ' · <span class="pending">sin sincronizar</span>' : '';
-    return `<div class="mov" data-id="${escapeHtml(g.id)}" role="button" tabindex="0" title="Editar">
+    return `<div class="mov${isNew(g.id) ? ' enter' : ''}" data-id="${escapeHtml(g.id)}" role="button" tabindex="0" title="Editar">
       <span class="ico" style="background:${c.color}22">${c.icon}</span>
       <span class="mid"><div class="t">${escapeHtml(g.concept)}</div><div class="d">${c.name} · ${day}${pending}</div></span>
       <span class="amt">${formatCents(g.amountCents)}</span>
