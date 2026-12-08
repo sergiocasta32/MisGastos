@@ -33,6 +33,10 @@ export function render({
 
   const items = [...gastos].sort(byNewest);
   const total = sumCents(items);
+  // "Total · Diciembre" / "Total · 2026", igual que Android (el CSS lo pone en mayúsculas).
+  $('totalCap').textContent = view === 'month'
+    ? `Total · ${MONTHS[cur.getMonth()]}`
+    : `Total · ${cur.getFullYear()}`;
   $('total').textContent = formatCents(total);
   $('totalSub').textContent = items.length
     ? `${items.length} movimiento${items.length > 1 ? 's' : ''}`

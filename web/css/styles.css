@@ -1,35 +1,49 @@
-/* Layout: app de una columna, barra de resumen fija arriba, lista scrolleable, FAB para añadir.
-   Base: docs/prototipo-web.html */
+/* Layout: app de una columna, cabecera fija arriba, lista scrolleable, botón para añadir.
+   Estilo "B" (docs/rediseno-b-diseno.md): franjas con degradado verde a todo el ancho y el
+   contenido centrado en una columna (.col). Contrastes de texto medidos, todos ≥ 4,5:1. */
 :root{
-  --bg:#f4f5f7; --surface:#ffffff; --surface-2:#eef0f3;
-  --fg:#1a1d24; --muted:#6b7280; --line:#e2e5ea;
+  --bg:#f2f5f3; --surface:#ffffff; --surface-2:#eef0f3;
+  --fg:#1a1d24; --muted:#636b77; --line:#e2e5ea;
   --accent:#2f6d5b; --accent-soft:#e0efe9;
   --danger:#c0493d; --danger-soft:#f6e3e0;
   --shadow:0 1px 3px rgba(20,25,35,.08),0 1px 2px rgba(20,25,35,.04);
+  --shadow-float:0 8px 20px rgba(20,50,40,.12);
+  /* Degradado vertical en tres tonos (igual que Android). La cabecera fija va de top a seam y el
+     bloque del total de seam a bottom: comparten el tono del medio y no se nota el corte.
+     Blanco encima: peor caso 4,70:1 (sobre #38806a). */
+  --grad-top:#1f5546; --grad-seam:#2f6d5b; --grad-bottom:#38806a;
   --font:'Inter',system-ui,-apple-system,sans-serif;
   --display:'Space Grotesk',var(--font);
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#15181d; --surface:#1e222a; --surface-2:#262b34;
-  --fg:#e8eaee; --muted:#99a2b0; --line:#2d333d;
+  --bg:#141817; --surface:#1e2422; --surface-2:#252d29;
+  --fg:#e8eaee; --muted:#99a2b0; --line:#2f3833;
   --accent:#4ea98d; --accent-soft:#1c3a32;
   --danger:#e07063; --danger-soft:#3a2420;
   --shadow:0 1px 3px rgba(0,0,0,.3);
+  --shadow-float:0 8px 20px rgba(0,0,0,.35);
+  --grad-top:#0f2a23; --grad-seam:#163d33; --grad-bottom:#1f5546;
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
-  --bg:#15181d; --surface:#1e222a; --surface-2:#262b34;
-  --fg:#e8eaee; --muted:#99a2b0; --line:#2d333d;
+  --bg:#141817; --surface:#1e2422; --surface-2:#252d29;
+  --fg:#e8eaee; --muted:#99a2b0; --line:#2f3833;
   --accent:#4ea98d; --accent-soft:#1c3a32;
   --danger:#e07063; --danger-soft:#3a2420;
   --shadow:0 1px 3px rgba(0,0,0,.3);
+  --shadow-float:0 8px 20px rgba(0,0,0,.35);
+  --grad-top:#0f2a23; --grad-seam:#163d33; --grad-bottom:#1f5546;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);line-height:1.45}
-.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 120px;overflow-x:clip}
-/* overflow-x:clip y no hidden: recorta el desplazamiento de las animaciones sin crear un
-   contenedor de scroll, así la cabecera sticky sigue funcionando. */
+/* overflow-x:clip y no hidden: recorta el desplazamiento de las animaciones (ahora también de las
+   franjas a todo el ancho) sin crear un contenedor de scroll, así la cabecera sticky sigue
+   funcionando. */
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);line-height:1.45;overflow-x:clip}
+.wrap{padding-bottom:120px}
+/* La columna centrada de siempre: 560 px como máximo, con margen lateral (y el de los bordes
+   del móvil, safe-area). */
+.col{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 
 /* cambio de periodo: solo entrada (el contenido viejo ya se repintó en el sitio) */
 @keyframes enter-from-right{from{opacity:0;transform:translateX(32px)}}
@@ -43,41 +57,56 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);line-
 @keyframes row-in{from{opacity:0;transform:translateY(-8px)}}
 .mov.enter{animation:row-in .25s ease-out}
 
-header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding-block:16px 10px;z-index:5}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+/* Cabecera FIJA sobre la mitad de arriba del degradado, a todo el ancho; todo en blanco. */
+header{position:sticky;top:env(safe-area-inset-top,0px);background:linear-gradient(to bottom,var(--grad-top),var(--grad-seam));color:#fff;padding-block:16px 10px;z-index:5}
+/* La franja de arriba del móvil (safe-area) con el mismo verde que empieza la cabecera. */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--grad-top);z-index:10}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .top-actions{display:flex;gap:8px}
 h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-spacing:-.01em}
-.icon-btn{background:var(--surface);border:1px solid var(--line);color:var(--fg);width:38px;height:38px;border-radius:10px;cursor:pointer;font-size:1rem;display:grid;place-items:center;box-shadow:var(--shadow)}
-.icon-btn:hover{background:var(--surface-2)}
+.icon-btn{background:rgba(255,255,255,.16);border:none;color:#fff;width:38px;height:38px;border-radius:50%;cursor:pointer;font-size:1rem;display:grid;place-items:center}
+.icon-btn:hover{background:rgba(255,255,255,.26)}
+.icon-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* selector de periodo */
-.period{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:var(--shadow)}
-.period .nav{background:none;border:none;color:var(--fg);font-size:1.2rem;cursor:pointer;width:34px;height:34px;border-radius:8px}
-.period .nav:hover{background:var(--surface-2)}
-.period .label{font-family:var(--display);font-weight:600;font-size:.98rem}
-.seg{display:flex;background:var(--surface-2);border-radius:10px;padding:3px;margin-top:10px}
-.seg button{flex:1;border:none;background:none;color:var(--muted);font-family:var(--font);font-weight:600;font-size:.85rem;padding:7px;border-radius:8px;cursor:pointer}
-.seg button.active{background:var(--surface);color:var(--fg);box-shadow:var(--shadow)}
+.period{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.period .nav{background:none;border:none;color:#fff;font-size:1.3rem;cursor:pointer;width:36px;height:36px;border-radius:50%}
+.period .nav:hover{background:rgba(255,255,255,.14)}
+.period .nav:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.period .label{font-family:var(--display);font-weight:600;font-size:1rem}
+.seg{display:flex;background:rgba(255,255,255,.14);border-radius:99px;padding:3px;margin-top:12px}
+.seg button{flex:1;border:none;background:none;color:rgba(255,255,255,.85);font-family:var(--font);font-weight:600;font-size:.85rem;padding:7px;border-radius:99px;cursor:pointer}
+.seg button.active{background:#fff;color:var(--grad-top)}
+.seg button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 
-/* resumen total */
-.total-card{margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:var(--shadow)}
-.total-card .cap{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
-.total-card .amount{font-family:var(--display);font-size:2.3rem;font-weight:600;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums}
-.total-card .sub{color:var(--muted);font-size:.85rem;margin-top:2px}
-/* comparación con el periodo anterior (contraste sobre --surface ≥ 4,5 en claro y oscuro) */
-/* Aparece con fundido y crece en altura. Truco de grid: una fila de 0fr a 1fr se puede animar
+/* Bloque del total: continúa el degradado (de seam a bottom) a todo el ancho y acaba con las
+   esquinas de abajo redondeadas. Abajo deja SIEMPRE el hueco (34 px + 12) donde monta la
+   tarjeta flotante: así no cambia de alto al llegar los datos. */
+.total-band{background:linear-gradient(to bottom,var(--grad-seam),var(--grad-bottom));color:#fff;border-radius:0 0 24px 24px;padding:4px 0 46px}
+.total-band .cap{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:rgba(255,255,255,.85);font-weight:600}
+.total-band .amount{font-family:var(--display);font-size:2.4rem;font-weight:600;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums}
+.total-band .sub{color:rgba(255,255,255,.9);font-size:.85rem;margin-top:2px}
+/* Comparación con el periodo anterior: píldora clara sobre el degradado (un rojo o verde
+   directamente sobre el verde no se leería); contraste del texto sobre --surface ≥ 4,5.
+   Aparece con fundido y crece en altura. Truco de grid: una fila de 0fr a 1fr se puede animar
    (height:auto no). visibility se oculta al final de la transición: mientras está oculta, ni se
    lee con lector de pantalla ni se puede seleccionar. */
 .cmp-wrap{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .25s ease-out,opacity .25s ease-out,visibility .25s}
 .cmp-wrap.show{grid-template-rows:1fr;opacity:1;visibility:visible}
-.cmp{min-height:0;overflow:hidden;font-size:.85rem;font-weight:600;padding-top:6px;font-variant-numeric:tabular-nums}
+.cmp-clip{min-height:0;overflow:hidden}
+.cmp{display:inline-block;margin-top:10px;background:var(--surface);border-radius:99px;padding:3px 10px;font-size:.82rem;font-weight:600;font-variant-numeric:tabular-nums}
 .cmp.up{color:var(--danger)}
 .cmp.down{color:var(--accent)}
 .cmp.same{color:var(--muted)}
 
+/* Tarjeta que flota sobre el borde de abajo del bloque del total (sube 34 px). position:relative
+   para que quede por encima de la franja. Sin nada dentro (Mensual sin gastos), no se pinta. */
+.float-card{position:relative;margin-top:-34px;background:var(--surface);border-radius:18px;padding:12px 14px;box-shadow:var(--shadow-float)}
+.float-card:has(> #yearChart[hidden]):has(> #cats:empty){display:none}
+.float-card .year-chart + .cats:not(:empty){margin-top:14px}
+
 /* gráfico anual: 12 barras, la del mes de mayor gasto llega arriba; un mes a 0 es una raya */
-.year-chart{display:flex;gap:4px;margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 12px 8px;box-shadow:var(--shadow)}
+.year-chart{display:flex;gap:4px}
 .year-chart[hidden]{display:none}
 .year-chart button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;padding:0;color:var(--muted);font-family:var(--font);font-size:.72rem;font-weight:600;cursor:pointer;border-radius:6px}
 .year-chart button:hover .bar-area i{opacity:.8}
@@ -86,7 +115,7 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .year-chart .bar-area i{display:block;width:70%;min-height:3px;background:var(--accent);border-radius:4px 4px 0 0;transition:height .25s ease-out}
 
 /* categorías */
-.cats{margin-top:18px;display:flex;flex-direction:column;gap:2px}
+.cats{display:flex;flex-direction:column;gap:2px}
 .cats h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin:0 0 6px}
 .catrow{display:flex;align-items:center;gap:12px;padding:10px 2px}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
@@ -96,7 +125,7 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .catrow .val{font-variant-numeric:tabular-nums;font-weight:600;font-size:.9rem;min-width:66px;text-align:right}
 
 /* lista movimientos */
-.list{margin-top:22px}
+.list{margin-top:18px}
 .list h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin:0 0 8px}
 .mov{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer}
 .mov:hover{background:var(--surface-2)}
@@ -111,8 +140,10 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .pending{color:var(--accent);font-weight:600}
 .empty{text-align:center;color:var(--muted);padding:40px 20px;font-size:.92rem}
 
-/* FAB */
-.fab{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;border:none;font-size:1.7rem;cursor:pointer;box-shadow:0 6px 18px rgba(47,109,91,.4);z-index:20}
+/* Botón añadir: "+ Añadir" con el degradado completo (como Android). */
+.fab{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));height:54px;padding:0 20px;display:flex;align-items:center;gap:8px;border-radius:16px;background:linear-gradient(to bottom,var(--grad-top),var(--grad-seam),var(--grad-bottom));color:#fff;border:none;font-family:var(--font);font-size:1rem;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(31,85,70,.45);z-index:20}
+.fab span{font-size:1.4rem;line-height:1}
+.fab:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 
 /* hojas (modal inferior) */
 .sheet-bg{position:fixed;inset:0;background:rgba(10,12,16,.45);display:none;align-items:flex-end;justify-content:center;z-index:30}
@@ -151,8 +182,8 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .account-email{color:var(--muted);font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* pantalla de entrada */
-.login{min-height:100dvh;display:grid;place-items:center;padding:24px}
-.login-card{width:100%;max-width:360px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:32px 24px;text-align:center;box-shadow:var(--shadow)}
+.login{min-height:100dvh;display:grid;place-items:center;padding:24px;background:linear-gradient(to bottom,var(--grad-top),var(--grad-seam),var(--grad-bottom))}
+.login-card{width:100%;max-width:360px;background:var(--surface);border-radius:20px;padding:32px 24px;text-align:center;box-shadow:var(--shadow-float)}
 .login-card .logo{display:block;margin:0 auto 14px;border-radius:16px}
 .login-card p{color:var(--muted);font-size:.92rem;margin:8px 0 22px}
 .btn-google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:var(--surface);color:var(--fg);border:1px solid var(--line);box-shadow:var(--shadow)}
