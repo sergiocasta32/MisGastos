@@ -15,6 +15,8 @@ import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.ViewMode
 import com.sergiocv.misgastos.model.buildGastoInput
+import com.sergiocv.misgastos.model.compareTotals
+import com.sergiocv.misgastos.model.monthlyTotals
 import com.sergiocv.misgastos.model.summarize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -99,6 +101,12 @@ class GastosViewModel(
         }
     }
 
+    /** Desde el gráfico anual: abre la vista Mensual de [monthValue] (1–12) del año visible. */
+    fun openMonth(monthValue: Int) {
+        // En la vista Anual, it.month está en el año visible: se queda ese año.
+        selection.update { Selection(ViewMode.MONTH, LocalDate.of(it.month.year, monthValue, 1)) }
+    }
+
     fun openNew() {
         editor.value = EditorState(gasto = null)
     }
@@ -159,21 +167,69 @@ class GastosViewModel(
         }
     }
 
+    /**
+     * Estado de [period]: sus gastos más la comparación con el periodo anterior.
+     * Son dos escuchas independientes; la comparación solo aparece cuando las dos han
+     * llegado bien, y el total y la lista no esperan nunca a la del periodo anterior.
+     */
     private fun watchPeriod(uid: String?, period: Period): Flow<GastosUiState> {
         if (uid == null) return flowOf(emptyState(period, loading = false))
-        return gastos.watch(uid, period)
-            .map { GastosUiState(period, summarize(it), loading = false) }
+        return combine(
+            watchCurrent(uid, period),
+            watchPreviousTotal(uid, period.shift(-1)),
+        ) { state, previousTotal ->
+            // Visible cargando o fallido → su total de 0 no es real: no se compara.
+            val comparison = if (!state.loading && !state.loadFailed && previousTotal != null) {
+                compareTotals(state.summary.totalCents, previousTotal, period.shift(-1))
+            } else {
+                null
+            }
+            state.copy(comparison = comparison)
+        }
+    }
+
+    private fun watchCurrent(uid: String, period: Period): Flow<GastosUiState> =
+        gastos.watch(uid, period)
+            .map { list ->
+                GastosUiState(
+                    period = period,
+                    summary = summarize(list),
+                    loading = false,
+                    monthlyTotals = if (period.mode == ViewMode.YEAR) monthlyTotals(list) else null,
+                )
+            }
             // Al empezar, lista vacía y "Cargando…": nunca se queda a la vista el periodo anterior.
             .onStart { emit(emptyState(period, loading = true)) }
             .catch { error ->
                 Log.w(TAG, "Listening to expenses failed", error)
                 messageChannel.trySend(R.string.error_load)
-                emit(emptyState(period, loading = false))
+                emit(emptyState(period, loading = false, loadFailed = true))
             }
-    }
 
-    private fun emptyState(period: Period, loading: Boolean) =
-        GastosUiState(period, summarize(emptyList()), loading)
+    /**
+     * Total del periodo anterior, o null mientras carga o si falla.
+     * Empieza en null para que combine() no espere a esta escucha: combine solo emite
+     * cuando TODOS sus flujos han emitido al menos una vez.
+     * Si falla no se avisa: la escucha principal ya avisa de los problemas reales.
+     */
+    private fun watchPreviousTotal(uid: String, previous: Period): Flow<Long?> =
+        gastos.watch(uid, previous)
+            .map<List<Gasto>, Long?> { list -> list.sumOf { it.amountCents } }
+            .onStart { emit(null) }
+            .catch { error ->
+                Log.w(TAG, "Listening to previous period failed", error)
+                emit(null)
+            }
+
+    private fun emptyState(period: Period, loading: Boolean, loadFailed: Boolean = false) =
+        GastosUiState(
+            period = period,
+            summary = summarize(emptyList()),
+            loading = loading,
+            loadFailed = loadFailed,
+            // En la vista Anual, mientras carga, las 12 barras se ven como rayas.
+            monthlyTotals = if (period.mode == ViewMode.YEAR) List(12) { 0L } else null,
+        )
 
     companion object {
         private const val TAG = "GastosViewModel"

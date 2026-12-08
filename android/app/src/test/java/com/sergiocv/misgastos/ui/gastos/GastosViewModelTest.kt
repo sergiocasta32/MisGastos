@@ -2,9 +2,11 @@ package com.sergiocv.misgastos.ui.gastos
 
 import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.model.Category
+import com.sergiocv.misgastos.model.Comparison
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.GastoInput
 import com.sergiocv.misgastos.model.Period
+import com.sergiocv.misgastos.model.Trend
 import com.sergiocv.misgastos.model.ViewMode
 import com.sergiocv.misgastos.testutil.MainDispatcherRule
 import kotlinx.coroutines.CancellationException
@@ -25,6 +27,9 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+
+/** Espacio de no separación de los textos de la comparación (antes de "%" y de "€"). */
+private const val N = " "
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GastosViewModelTest {
@@ -51,6 +56,8 @@ class GastosViewModelTest {
     )
 
     private fun month(year: Int, month: Int) = Period(ViewMode.MONTH, LocalDate.of(year, month, 1))
+
+    private fun year(year: Int) = Period(ViewMode.YEAR, LocalDate.of(year, 1, 1))
 
     /**
      * Crea el ViewModel y se suscribe a uiState: con WhileSubscribed, sin nadie mirando
@@ -84,7 +91,7 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         assertTrue(viewModel.uiState.value.loading)
 
-        repository.results.emit(listOf(pan, pan.copy(id = "g2", amountCents = 1000)))
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, pan.copy(id = "g2", amountCents = 1000)))
 
         val state = viewModel.uiState.value
         assertFalse(state.loading)
@@ -96,7 +103,8 @@ class GastosViewModelTest {
         val viewModel = viewModel()
 
         assertEquals(month(2025, 3), viewModel.uiState.value.period)
-        assertEquals(month(2025, 3), repository.watchedPeriods.last())
+        // El visible y, para la comparación, el anterior.
+        assertEquals(listOf(month(2025, 3), month(2025, 2)), repository.watchedPeriods.takeLast(2))
     }
 
     @Test
@@ -106,7 +114,7 @@ class GastosViewModelTest {
         viewModel.shiftPeriod(-1)
 
         assertEquals(month(2025, 2), viewModel.uiState.value.period)
-        assertEquals(month(2025, 2), repository.watchedPeriods.last())
+        assertEquals(listOf(month(2025, 2), month(2025, 1)), repository.watchedPeriods.takeLast(2))
     }
 
     @Test
@@ -241,5 +249,131 @@ class GastosViewModelTest {
 
         assertFalse(viewModel.uiState.value.loading)
         assertEquals(listOf(R.string.error_load), messages)
+    }
+
+    // ---------- Comparación con el periodo anterior ----------
+
+    @Test
+    fun yearView_watchesPreviousYear() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.setMode(ViewMode.YEAR)
+
+        assertEquals(listOf(year(2025), year(2024)), repository.watchedPeriods.takeLast(2))
+    }
+
+    @Test
+    fun previousNotLoaded_noComparison_totalVisible() = runTest {
+        val viewModel = viewModel()
+
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan.copy(amountCents = 11200)))
+
+        // El total no espera al periodo anterior.
+        val state = viewModel.uiState.value
+        assertFalse(state.loading)
+        assertEquals(11200L, state.summary.totalCents)
+        assertNull(state.comparison)
+    }
+
+    @Test
+    fun bothLoaded_comparisonWithPreviousMonth() = runTest {
+        val viewModel = viewModel()
+
+        repository.resultsFor(month(2025, 2)).emit(listOf(pan.copy(amountCents = 10000)))
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan.copy(amountCents = 11200)))
+
+        assertEquals(
+            Comparison("▲ 12$N% · febrero: 100,00$N€", Trend.UP),
+            viewModel.uiState.value.comparison,
+        )
+    }
+
+    @Test
+    fun previousFails_noComparison_noMessage_totalVisible() = runTest {
+        repository.watchErrorFor[month(2025, 2)] = Exception("unavailable")
+        val viewModel = viewModel()
+        val messages = messagesOf(viewModel)
+
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan.copy(amountCents = 11200)))
+
+        assertEquals(11200L, viewModel.uiState.value.summary.totalCents)
+        assertNull(viewModel.uiState.value.comparison)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun currentLoading_previousLoaded_noComparison() = runTest {
+        val viewModel = viewModel()
+
+        repository.resultsFor(month(2025, 2)).emit(listOf(pan.copy(amountCents = 10000)))
+
+        assertTrue(viewModel.uiState.value.loading)
+        assertNull(viewModel.uiState.value.comparison)
+    }
+
+    @Test
+    fun currentFails_previousLoaded_noComparison() = runTest {
+        // Si no, saldría "▼ 100 %" junto a un total de 0 que no es real.
+        repository.watchErrorFor[month(2025, 3)] = Exception("unavailable")
+        val viewModel = viewModel()
+
+        repository.resultsFor(month(2025, 2)).emit(listOf(pan.copy(amountCents = 10000)))
+
+        val state = viewModel.uiState.value
+        assertTrue(state.loadFailed)
+        assertFalse(state.loading)
+        assertNull(state.comparison)
+    }
+
+    @Test
+    fun shiftPeriod_dropsComparisonUntilNewPreviousArrives() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 2)).emit(listOf(pan.copy(amountCents = 10000)))
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan.copy(amountCents = 11200)))
+        assertNotNull(viewModel.uiState.value.comparison)
+
+        // Febrero ya está "en caché" (replay); enero aún no ha llegado.
+        viewModel.shiftPeriod(-1)
+
+        val state = viewModel.uiState.value
+        assertEquals(month(2025, 2), state.period)
+        assertEquals(10000L, state.summary.totalCents)
+        assertNull(state.comparison)
+    }
+
+    // ---------- Gráfico anual ----------
+
+    @Test
+    fun yearView_monthlyTotals_monthViewNull() = runTest {
+        val viewModel = viewModel()
+        assertNull(viewModel.uiState.value.monthlyTotals)
+
+        viewModel.setMode(ViewMode.YEAR)
+        // Cargando: las 12 barras se ven como rayas.
+        assertEquals(List(12) { 0L }, viewModel.uiState.value.monthlyTotals)
+
+        repository.resultsFor(year(2025)).emit(
+            listOf(
+                pan.copy(amountCents = 300, date = LocalDate.of(2025, 1, 10)),
+                pan.copy(id = "g2", amountCents = 500, date = LocalDate.of(2025, 3, 2)),
+            ),
+        )
+
+        val totals = viewModel.uiState.value.monthlyTotals!!
+        assertEquals(300L, totals[0])
+        assertEquals(500L, totals[2])
+        assertEquals(800L, totals.sum())
+    }
+
+    @Test
+    fun openMonth_fromYear_showsThatMonthOfThatYear() = runTest {
+        val viewModel = viewModel()
+        viewModel.setMode(ViewMode.YEAR)
+        viewModel.shiftPeriod(-1) // vista Anual de 2024
+
+        viewModel.openMonth(7)
+
+        assertEquals(month(2024, 7), viewModel.uiState.value.period)
+        assertNull(viewModel.uiState.value.monthlyTotals)
     }
 }
