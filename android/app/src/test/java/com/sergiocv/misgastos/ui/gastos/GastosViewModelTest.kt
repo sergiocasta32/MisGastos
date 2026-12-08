@@ -344,13 +344,14 @@ class GastosViewModelTest {
     // ---------- Gráfico anual ----------
 
     @Test
-    fun yearView_monthlyTotals_monthViewNull() = runTest {
+    fun yearView_visibleLine_monthViewNull() = runTest {
         val viewModel = viewModel()
-        assertNull(viewModel.uiState.value.monthlyTotals)
+        assertNull(viewModel.uiState.value.yearChart)
 
         viewModel.setMode(ViewMode.YEAR)
-        // Cargando: las 12 barras se ven como rayas.
-        assertEquals(List(12) { 0L }, viewModel.uiState.value.monthlyTotals)
+        // Cargando: línea plana en la base hasta marzo (hoy es 15 de marzo de 2025); después, sin dato.
+        val loading = listOf<Long?>(0L, 0L, 0L) + List<Long?>(9) { null }
+        assertEquals(loading, viewModel.uiState.value.yearChart!!.visible.totals)
 
         repository.resultsFor(year(2025)).emit(
             listOf(
@@ -359,10 +360,10 @@ class GastosViewModelTest {
             ),
         )
 
-        val totals = viewModel.uiState.value.monthlyTotals!!
+        val totals = viewModel.uiState.value.yearChart!!.visible.totals
         assertEquals(300L, totals[0])
         assertEquals(500L, totals[2])
-        assertEquals(800L, totals.sum())
+        assertEquals(800L, totals.filterNotNull().sum())
     }
 
     @Test
@@ -374,6 +375,117 @@ class GastosViewModelTest {
         viewModel.openMonth(7)
 
         assertEquals(month(2024, 7), viewModel.uiState.value.period)
-        assertNull(viewModel.uiState.value.monthlyTotals)
+        assertNull(viewModel.uiState.value.yearChart)
+    }
+
+    // ---------- Comparación de años (chips) ----------
+
+    @Test
+    fun yearView_defaultComparesPreviousYear() = runTest {
+        val viewModel = viewModel()
+        repository.oldest.emit(LocalDate.of(2023, 5, 1))
+
+        viewModel.setMode(ViewMode.YEAR)
+
+        val chart = viewModel.uiState.value.yearChart!!
+        assertEquals(listOf(2025, 2024, 2023), chart.availableYears)
+        assertEquals(listOf(2024), chart.comparedYears)
+        assertTrue(year(2024) in repository.watchedPeriods)
+    }
+
+    @Test
+    fun yearView_noOldest_onlyVisibleYear() = runTest {
+        val viewModel = viewModel()
+        repository.oldest.emit(null)
+
+        viewModel.setMode(ViewMode.YEAR)
+
+        val chart = viewModel.uiState.value.yearChart!!
+        assertEquals(listOf(2025), chart.availableYears)
+        assertEquals(emptyList<Int>(), chart.comparedYears)
+    }
+
+    @Test
+    fun oldestArrivesLate_appliesDefault() = runTest {
+        val viewModel = viewModel()
+        viewModel.setMode(ViewMode.YEAR)
+        assertEquals(emptyList<Int>(), viewModel.uiState.value.yearChart!!.comparedYears)
+
+        repository.oldest.emit(LocalDate.of(2023, 5, 1))
+
+        assertEquals(listOf(2024), viewModel.uiState.value.yearChart!!.comparedYears)
+    }
+
+    @Test
+    fun toggleYear_addsRemovesAndLimits() = runTest {
+        repository.oldest.emit(LocalDate.of(2020, 1, 1))
+        val viewModel = viewModel()
+        viewModel.setMode(ViewMode.YEAR) // por defecto [2024]
+
+        viewModel.toggleYear(2023)
+        assertEquals(listOf(2024, 2023), viewModel.uiState.value.yearChart!!.comparedYears)
+        viewModel.toggleYear(2022) // límite: se apaga 2024, el que lleva más tiempo
+        assertEquals(listOf(2023, 2022), viewModel.uiState.value.yearChart!!.comparedYears)
+        viewModel.toggleYear(2023)
+        assertEquals(listOf(2022), viewModel.uiState.value.yearChart!!.comparedYears)
+        viewModel.toggleYear(2025) // el visible: sin efecto
+        assertEquals(listOf(2022), viewModel.uiState.value.yearChart!!.comparedYears)
+    }
+
+    @Test
+    fun shiftYear_resetsComparedToDefault() = runTest {
+        repository.oldest.emit(LocalDate.of(2020, 1, 1))
+        val viewModel = viewModel()
+        viewModel.setMode(ViewMode.YEAR)
+        viewModel.toggleYear(2021) // [2024, 2021]
+
+        viewModel.shiftPeriod(-1) // visible 2024 → por defecto [2023]
+
+        val chart = viewModel.uiState.value.yearChart!!
+        assertEquals(listOf(2023), chart.comparedYears)
+        assertTrue(chart.compared.none { it.year == 2021 })
+    }
+
+    @Test
+    fun comparedLine_appearsWhenLoaded() = runTest {
+        repository.oldest.emit(LocalDate.of(2023, 5, 1))
+        val viewModel = viewModel()
+        viewModel.setMode(ViewMode.YEAR)
+        assertTrue(viewModel.uiState.value.yearChart!!.compared.isEmpty())
+
+        repository.resultsFor(year(2024)).emit(
+            listOf(pan.copy(amountCents = 900, date = LocalDate.of(2024, 3, 1))),
+        )
+
+        val line = viewModel.uiState.value.yearChart!!.compared.single { it.year == 2024 }
+        assertEquals(900L, line.totals[2])
+        assertEquals(0L, line.totals[11]) // un año pasado tiene dato en todos los meses
+    }
+
+    @Test
+    fun comparedYearFails_noLineNoMessage() = runTest {
+        repository.watchErrorFor[year(2024)] = Exception("unavailable")
+        repository.oldest.emit(LocalDate.of(2023, 5, 1))
+        val viewModel = viewModel()
+        val messages = messagesOf(viewModel)
+
+        viewModel.setMode(ViewMode.YEAR)
+
+        val chart = viewModel.uiState.value.yearChart!!
+        assertTrue(chart.compared.isEmpty())
+        assertEquals(emptyList<Int>(), chart.comparedYears)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun oldestFails_onlyVisibleYear_noMessage() = runTest {
+        repository.oldestError = Exception("unavailable")
+        val viewModel = viewModel()
+        val messages = messagesOf(viewModel)
+
+        viewModel.setMode(ViewMode.YEAR)
+
+        assertEquals(listOf(2025), viewModel.uiState.value.yearChart!!.availableYears)
+        assertTrue(messages.isEmpty())
     }
 }

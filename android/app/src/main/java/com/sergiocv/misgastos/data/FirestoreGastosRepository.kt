@@ -9,11 +9,13 @@ import com.google.firebase.firestore.MetadataChanges
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.GastoInput
 import com.sergiocv.misgastos.model.Period
+import com.sergiocv.misgastos.model.parseIsoDate
 import com.sergiocv.misgastos.model.toIso
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import java.time.LocalDate
 
 /** [GastosRepository] sobre Firestore: `users/{uid}/gastos/{id}` (mismo modelo que la web). */
 class FirestoreGastosRepository(private val firestore: FirebaseFirestore) : GastosRepository {
@@ -38,6 +40,26 @@ class FirestoreGastosRepository(private val firestore: FirebaseFirestore) : Gast
                 }
                 if (snapshot != null) {
                     trySend(snapshot.documents.mapNotNull { it.toGasto() })
+                }
+            }
+        awaitClose { registration.remove() }
+    }
+
+    /**
+     * El gasto con la fecha más pequeña: ordenado por `date` (ascendente) y solo el primero.
+     * Usa el índice automático de un solo campo: no hace falta crear índices ni tocar las reglas.
+     */
+    override fun watchOldestDate(uid: String): Flow<LocalDate?> = callbackFlow {
+        val registration = gastosOf(uid)
+            .orderBy("date")
+            .limit(1)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    trySend(parseIsoDate(snapshot.documents.firstOrNull()?.getString("date")))
                 }
             }
         awaitClose { registration.remove() }

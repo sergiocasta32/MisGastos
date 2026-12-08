@@ -52,7 +52,7 @@ fun PeriodContent(
     LaunchedEffect(state.loading) {
         if (!state.loading) rowsReady = true
     }
-    val hasCard = state.monthlyTotals != null || summary.byCategory.isNotEmpty()
+    val hasCard = state.yearChart != null || summary.byCategory.isNotEmpty()
     // Sin padding lateral en la lista: el bloque del total va de borde a borde. Cada uno de los
     // demás elementos se pone su propio margen de 16 dp.
     LazyColumn(
@@ -134,14 +134,16 @@ private fun FloatingCard(
             .background(misGastosColors().card, FloatingCardShape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        state.monthlyTotals?.let { totals ->
-            YearChart(totals = totals, onMonthClick = onMonthClick)
+        state.yearChart?.let { chart ->
+            // Provisional (tanda 8, tarea 2): las barras de siempre con la línea del año visible;
+            // los meses sin dato, a 0. La tarea 3 lo cambia por el gráfico de líneas.
+            YearChart(totals = chart.visible.totals.map { it ?: 0L }, onMonthClick = onMonthClick)
         }
         val byCategory = state.summary.byCategory
         if (byCategory.isNotEmpty()) {
             SectionLabel(
                 stringResource(R.string.gastos_by_category),
-                Modifier.padding(top = if (state.monthlyTotals != null) 12.dp else 0.dp),
+                Modifier.padding(top = if (state.yearChart != null) 12.dp else 0.dp),
             )
             CategorySummary(byCategory, animate = animate)
         }

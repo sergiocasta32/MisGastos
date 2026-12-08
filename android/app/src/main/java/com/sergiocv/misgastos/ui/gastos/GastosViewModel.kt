@@ -15,9 +15,13 @@ import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.ViewMode
 import com.sergiocv.misgastos.model.buildGastoInput
+import com.sergiocv.misgastos.model.YearLine
+import com.sergiocv.misgastos.model.availableYears
 import com.sergiocv.misgastos.model.compareTotals
-import com.sergiocv.misgastos.model.monthlyTotals
+import com.sergiocv.misgastos.model.defaultComparedYears
+import com.sergiocv.misgastos.model.toggleComparedYear
 import com.sergiocv.misgastos.model.summarize
+import com.sergiocv.misgastos.model.yearSeries
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -47,8 +51,11 @@ import java.time.LocalDate
 class GastosViewModel(
     private val gastos: GastosRepository,
     private val session: UserSession,
-    clock: Clock = Clock.systemDefaultZone(),
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
+
+    /** Qué día es hoy según [clock] (en los tests, un día fijo). */
+    private fun today(): LocalDate = LocalDate.now(clock)
 
     /**
      * Qué periodo se ve. Se guarda la vista y un mes de referencia (día 1) por separado,
@@ -58,10 +65,17 @@ class GastosViewModel(
         val period: Period get() = Period.of(mode, month)
     }
 
-    private val selection = MutableStateFlow(Selection(ViewMode.MONTH, LocalDate.now(clock).withDayOfMonth(1)))
+    private val selection = MutableStateFlow(Selection(ViewMode.MONTH, today().withDayOfMonth(1)))
 
     /** Hoja de añadir/editar abierta (null = cerrada). */
     private val editor = MutableStateFlow<EditorState?>(null)
+
+    /**
+     * Años comparados que ha elegido el usuario con los chips, en orden de encendido.
+     * null = "los de por defecto": así, si el gasto más antiguo llega tarde, el valor por defecto
+     * se recalcula solo. Vuelve a null cada vez que cambia el periodo (ver uiState).
+     */
+    private val userCompared = MutableStateFlow<List<Int>?>(null)
 
     private val messageChannel = Channel<Int>(Channel.BUFFERED)
 
@@ -78,7 +92,11 @@ class GastosViewModel(
             selection.map { it.period }.distinctUntilChanged(),
         ) { uid, period -> uid to period }
             // Cada vez que cambia el usuario o el periodo, cancela la escucha anterior y empieza otra.
-            .flatMapLatest { (uid, period) -> watchPeriod(uid, period) }
+            // La selección de años comparados es de ESE año: con otro periodo, vuelve a la de por defecto.
+            .flatMapLatest { (uid, period) ->
+                userCompared.value = null
+                watchPeriod(uid, period)
+            }
             .combine(editor) { state, editing -> state.copy(editing = editing) }
             .stateIn(
                 scope = viewModelScope,
@@ -105,6 +123,16 @@ class GastosViewModel(
     fun openMonth(monthValue: Int) {
         // En la vista Anual, it.month está en el año visible: se queda ese año.
         selection.update { Selection(ViewMode.MONTH, LocalDate.of(it.month.year, monthValue, 1)) }
+    }
+
+    /** Desde un chip del gráfico anual: enciende o apaga la línea de [year]. */
+    fun toggleYear(year: Int) {
+        val chart = uiState.value.yearChart ?: return
+        if (year !in chart.availableYears) return
+        val visibleYear = chart.visible.year
+        // Se parte de lo que se ve ahora: lo elegido o, si aún no se ha tocado nada, lo de por defecto.
+        val current = userCompared.value ?: defaultComparedYears(visibleYear, chart.availableYears)
+        userCompared.value = toggleComparedYear(current, year, visibleYear)
     }
 
     fun openNew() {
@@ -174,7 +202,7 @@ class GastosViewModel(
      */
     private fun watchPeriod(uid: String?, period: Period): Flow<GastosUiState> {
         if (uid == null) return flowOf(emptyState(period, loading = false))
-        return combine(
+        val base = combine(
             watchCurrent(uid, period),
             watchPreviousTotal(uid, period.shift(-1)),
         ) { state, previousTotal ->
@@ -186,7 +214,82 @@ class GastosViewModel(
             }
             state.copy(comparison = comparison)
         }
+        if (period.mode != ViewMode.YEAR) return base
+        // Vista Anual: se le añaden los chips y las líneas comparadas, que llegan por su cuenta.
+        return combine(base, watchYearExtras(uid, period.start.year)) { state, extras ->
+            state.copy(
+                yearChart = state.yearChart?.copy(
+                    compared = extras.compared,
+                    availableYears = extras.availableYears,
+                    comparedYears = extras.comparedYears,
+                ),
+            )
+        }
     }
+
+    /** Chips y líneas comparadas del gráfico anual (lo que se añade a la línea del año visible). */
+    private data class YearExtras(
+        val availableYears: List<Int>,
+        val comparedYears: List<Int>,
+        val compared: List<YearLine>,
+    )
+
+    /** Estado de la escucha de un año comparado. */
+    private sealed interface ComparedLoad {
+        data object Loading : ComparedLoad
+        data class Loaded(val line: YearLine) : ComparedLoad
+        data object Failed : ComparedLoad
+    }
+
+    /**
+     * 1. Del gasto más antiguo y de lo elegido salen los años disponibles y los encendidos.
+     * 2. Por cada año encendido, una escucha de ese año (flatMapLatest: si cambia la selección,
+     *    se cancelan las de antes y se abren las nuevas).
+     * Empieza con "solo el visible" para que combine() no haga esperar al estado principal.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun watchYearExtras(uid: String, visibleYear: Int): Flow<YearExtras> {
+        val oldestYear: Flow<Int?> = gastos.watchOldestDate(uid)
+            .map<LocalDate?, Int?> { it?.year }
+            .onStart { emit(null) }
+            .catch { error ->
+                Log.w(TAG, "Listening to the oldest expense failed", error)
+                emit(null)
+            }
+        return combine(oldestYear, userCompared) { oldest, chosen ->
+            val available = availableYears(oldest, today().year, visibleYear)
+            val selected = (chosen ?: defaultComparedYears(visibleYear, available)).filter { it in available }
+            available to selected
+        }
+            .distinctUntilChanged()
+            .flatMapLatest { (available, selected) ->
+                if (selected.isEmpty()) {
+                    flowOf(YearExtras(available, emptyList(), emptyList()))
+                } else {
+                    combine(selected.map { watchComparedYear(uid, it) }) { loads ->
+                        YearExtras(
+                            availableYears = available,
+                            // Los que fallaron salen apagados; los que cargan, encendidos.
+                            comparedYears = selected.filterIndexed { i, _ -> loads[i] != ComparedLoad.Failed },
+                            compared = loads.mapNotNull { (it as? ComparedLoad.Loaded)?.line },
+                        )
+                    }
+                }
+            }
+            .onStart { emit(YearExtras(listOf(visibleYear), emptyList(), emptyList())) }
+    }
+
+    /** Un año comparado: carga, línea o fallo. Si falla, solo log: sin aviso al usuario. */
+    private fun watchComparedYear(uid: String, year: Int): Flow<ComparedLoad> =
+        gastos.watch(uid, Period(ViewMode.YEAR, LocalDate.of(year, 1, 1)))
+            .map<List<Gasto>, ComparedLoad> { list ->
+                ComparedLoad.Loaded(YearLine(year, yearSeries(list, year, today())))
+            }
+            .onStart { emit(ComparedLoad.Loading) }
+            .catch { error ->
+                Log.w(TAG, "Listening to compared year $year failed", error)
+                emit(ComparedLoad.Failed)
+            }
 
     private fun watchCurrent(uid: String, period: Period): Flow<GastosUiState> =
         gastos.watch(uid, period)
@@ -195,7 +298,7 @@ class GastosViewModel(
                     period = period,
                     summary = summarize(list),
                     loading = false,
-                    monthlyTotals = if (period.mode == ViewMode.YEAR) monthlyTotals(list) else null,
+                    yearChart = visibleYearChart(period, list),
                 )
             }
             // Al empezar, lista vacía y "Cargando…": nunca se queda a la vista el periodo anterior.
@@ -227,9 +330,24 @@ class GastosViewModel(
             summary = summarize(emptyList()),
             loading = loading,
             loadFailed = loadFailed,
-            // En la vista Anual, mientras carga, las 12 barras se ven como rayas.
-            monthlyTotals = if (period.mode == ViewMode.YEAR) List(12) { 0L } else null,
+            // En la vista Anual, mientras carga, la línea va plana en la base.
+            yearChart = visibleYearChart(period, emptyList()),
         )
+
+    /**
+     * Gráfico anual con solo la línea del año visible (null en Mensual). Los chips y las líneas
+     * comparadas se añaden aparte, sin que el estado principal tenga que esperarlas.
+     */
+    private fun visibleYearChart(period: Period, list: List<Gasto>): YearChartState? {
+        if (period.mode != ViewMode.YEAR) return null
+        val year = period.start.year
+        return YearChartState(
+            visible = YearLine(year, yearSeries(list, year, today())),
+            compared = emptyList(),
+            availableYears = listOf(year),
+            comparedYears = emptyList(),
+        )
+    }
 
     companion object {
         private const val TAG = "GastosViewModel"

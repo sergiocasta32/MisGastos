@@ -4,10 +4,11 @@ import com.sergiocv.misgastos.model.Comparison
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.GastoSummary
 import com.sergiocv.misgastos.model.Period
+import com.sergiocv.misgastos.model.YearLine
 
 /**
  * Todo lo que pinta la pantalla principal.
- * [summary], [comparison] y [monthlyTotals] siempre corresponden a [period]:
+ * [summary], [comparison] y [yearChart] siempre corresponden a [period]:
  * nunca se ven datos de otro periodo.
  */
 data class GastosUiState(
@@ -19,10 +20,26 @@ data class GastosUiState(
     val loadFailed: Boolean = false,
     /** Línea bajo el total frente al periodo anterior (null = no se muestra). */
     val comparison: Comparison? = null,
-    /** Total de cada mes (índice 0 = enero) para el gráfico; solo en la vista Anual, null en Mensual. */
-    val monthlyTotals: List<Long>? = null,
+    /** Gráfico anual de líneas; solo en la vista Anual, null en Mensual. */
+    val yearChart: YearChartState? = null,
     /** Hoja de añadir/editar abierta (null = cerrada). */
     val editing: EditorState? = null,
+)
+
+/**
+ * Lo que pinta el gráfico anual.
+ * - [visible]: la línea del año que se ve (siempre).
+ * - [compared]: las líneas de los años comparados YA cargadas, en orden de encendido (la primera
+ *   es la ocre discontinua, la segunda la azul de puntos).
+ * - [availableYears]: los chips, del más reciente al más antiguo.
+ * - [comparedYears]: chips encendidos además del visible (incluye los que aún cargan; no los
+ *   que fallaron).
+ */
+data class YearChartState(
+    val visible: YearLine,
+    val compared: List<YearLine>,
+    val availableYears: List<Int>,
+    val comparedYears: List<Int>,
 )
 
 /** Hoja de añadir/editar abierta. [gasto] es null al crear uno nuevo. */
