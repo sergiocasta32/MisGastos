@@ -214,12 +214,19 @@ function shiftPeriod(step) {
 $('prev').onclick = () => shiftPeriod(-1);
 $('next').onclick = () => shiftPeriod(1);
 
-// Gráfico anual: pulsar una barra abre ese mes del año visible en la vista mensual.
+// Gráfico anual (un solo listener para todo, por delegación):
+// - un chip de año enciende o apaga su línea;
+// - una columna de mes abre ese mes del año visible en la vista mensual.
 $('yearChart').onclick = (e) => {
-  const bar = e.target.closest('button[data-month]');
-  if (!bar) return;
+  const chip = e.target.closest('button[data-year]');
+  if (chip) {
+    toggleYear(Number(chip.dataset.year));
+    return;
+  }
+  const column = e.target.closest('button[data-month]');
+  if (!column) return;
   state.view = 'month';
-  state.cur = new Date(state.cur.getFullYear(), Number(bar.dataset.month), 1);
+  state.cur = new Date(state.cur.getFullYear(), Number(column.dataset.month), 1);
   listenToPeriod();
 };
 document.querySelectorAll('.seg button').forEach((btn) => {

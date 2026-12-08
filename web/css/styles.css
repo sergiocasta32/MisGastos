@@ -10,6 +10,8 @@
   --shadow-float:0 8px 20px rgba(20,50,40,.12);
   --shadow-card:0 2px 6px rgba(20,50,40,.07);
   --chip-tint:12%; /* cuánto color de la categoría lleva el fondo de su chip */
+  /* Líneas de los años comparados del gráfico anual (contraste ≥ 3:1 contra la tarjeta). */
+  --line-2:#a87d1c; --line-3:#3a6ea0;
   /* Degradado vertical en tres tonos (igual que Android). La cabecera fija va de top a seam y el
      bloque del total de seam a bottom: comparten el tono del medio y no se nota el corte.
      Blanco encima: peor caso 4,70:1 (sobre #38806a). */
@@ -26,6 +28,7 @@
   --shadow-float:0 8px 20px rgba(0,0,0,.35);
   --shadow-card:0 2px 6px rgba(0,0,0,.25);
   --chip-tint:24%;
+  --line-2:#d4a73a; --line-3:#6f9fd0;
   --grad-top:#0f2a23; --grad-seam:#163d33; --grad-bottom:#1f5546;
   color-scheme:dark;
 }}
@@ -38,6 +41,7 @@
   --shadow-float:0 8px 20px rgba(0,0,0,.35);
   --shadow-card:0 2px 6px rgba(0,0,0,.25);
   --chip-tint:24%;
+  --line-2:#d4a73a; --line-3:#6f9fd0;
   --grad-top:#0f2a23; --grad-seam:#163d33; --grad-bottom:#1f5546;
   color-scheme:dark;
 }
@@ -111,14 +115,40 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .float-card:has(> #yearChart[hidden]):has(> #cats:empty){display:none}
 .float-card .year-chart + .cats:not(:empty){margin-top:14px}
 
-/* gráfico anual: 12 barras, la del mes de mayor gasto llega arriba; un mes a 0 es una raya */
-.year-chart{display:flex;gap:4px}
+/* gráfico anual: línea del año visible con su área + líneas de los años comparados (SVG) */
 .year-chart[hidden]{display:none}
-.year-chart button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;padding:0;color:var(--muted);font-family:var(--font);font-size:.72rem;font-weight:600;cursor:pointer;border-radius:6px}
-.year-chart button:hover .bar-area i{opacity:.8}
-.year-chart button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.year-chart .bar-area{width:100%;height:96px;display:flex;align-items:flex-end;justify-content:center}
-.year-chart .bar-area i{display:block;width:70%;min-height:3px;background:var(--accent);border-radius:4px 4px 0 0;transition:height .25s ease-out}
+/* Chips de años: apagado = borde; encendido = fondo tintado y muestra de su trazo (--sw). */
+.year-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.ychip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 10px;font-family:var(--font);font-size:.8rem;font-weight:600;cursor:pointer;background:none;border:1.5px solid var(--line);color:var(--muted)}
+.ychip[aria-pressed="true"]{border-color:transparent;color:var(--fg);background:color-mix(in srgb,var(--sw) var(--chip-tint),var(--surface))}
+.ychip:disabled{cursor:default}
+.ychip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ychip.s1{--sw:var(--accent)}
+.ychip.s2{--sw:var(--line-2)}
+.ychip.s3{--sw:var(--line-3)}
+.ychip .sw{width:14px;border-top:2.5px solid var(--sw)}
+.ychip.s2 .sw{border-top-style:dashed}
+.ychip.s3 .sw{border-top-style:dotted}
+/* El SVG escala con el ancho; encima, 12 columnas pulsables a todo el alto (más fácil de acertar). */
+.chart-area{position:relative}
+.chart-area svg{display:block;width:100%;height:auto;overflow:visible}
+.chart-area .cols{position:absolute;inset:0;display:flex}
+.chart-area .cols button{flex:1;min-width:0;background:none;border:none;padding:0;cursor:pointer;border-radius:6px}
+.chart-area .cols button:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.chart-area .cols button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.year-ini{display:flex;margin-top:4px}
+.year-ini span{flex:1;text-align:center;font-size:.72rem;font-weight:600;color:var(--muted)}
+/* Trazos: el grosor no escala con el SVG (vector-effect), siempre igual en móvil y escritorio. */
+.ln{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.ln-visible{stroke:var(--accent);stroke-width:2.4}
+.ln-1{stroke:var(--line-2);stroke-width:1.8;stroke-dasharray:5 4}
+.ln-2{stroke:var(--line-3);stroke-width:1.8;stroke-dasharray:1.5 3.5}
+.ln.enter{animation:enter-fade .25s ease-out} /* año recién encendido: fundido */
+.area{fill:url(#yc-area)}
+.pt{fill:var(--surface);stroke:var(--accent);stroke-width:1.8;vector-effect:non-scaling-stroke}
+/* Al aparecer el gráfico, las líneas suben desde la base (y=104 del viewBox). */
+.year-chart .rise{transform-box:view-box;transform-origin:0 104px;animation:chart-rise .25s ease-out}
+@keyframes chart-rise{from{transform:scaleY(0)}}
 
 /* categorías */
 .cats h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin:0 0 8px}
