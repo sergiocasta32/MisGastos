@@ -4,7 +4,7 @@ import {
   createGasto, deleteGasto, exportGastos, importGastos, updateGasto, watchGastos,
 } from './db.js';
 import {
-  normalizeImported, parseIsoDate, periodRange, shiftDate,
+  normalizeImported, parseIsoDate, periodRange, periodTransition, shiftDate,
 } from './model.js';
 import * as ui from './ui.js';
 
@@ -20,6 +20,7 @@ const state = {
   previousGastos: null, // gastos del periodo anterior (comparación); null = cargando o falló
   unsubscribe: null, // para dejar de escuchar el periodo visible al cambiar de periodo
   unsubscribePrevious: null, // ídem para la escucha del periodo anterior
+  shownPeriod: null, // { view, start } del periodo pintado, para saber hacia dónde animar el cambio
 };
 
 const render = () => ui.render(state);
@@ -34,6 +35,7 @@ const reportError = (message) => (error) => {
 watchAuth((user) => {
   stopListening();
   state.user = user;
+  state.shownPeriod = null; // al entrar, el primer periodo aparece sin animación
   ui.showScreen(user ? 'in' : 'out');
   if (user) listenToPeriod();
 });
@@ -68,6 +70,10 @@ function listenToPeriod() {
   state.loadFailed = false;
   state.previousGastos = null;
   render();
+  // Entrada animada del contenido según hacia dónde se ha ido (adelante, atrás, otra vista).
+  const next = { view: state.view, start: periodRange(state.view, state.cur).start };
+  ui.animatePeriodChange(periodTransition(state.shownPeriod, next));
+  state.shownPeriod = next;
   state.unsubscribe = watchGastos(
     state.user.uid,
     periodRange(state.view, state.cur),

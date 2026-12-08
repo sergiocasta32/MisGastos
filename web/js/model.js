@@ -73,6 +73,18 @@ export function shiftDate(view, cur, step) {
   return view === 'month' ? new Date(y, m + step, 1) : new Date(y + step, m, 1);
 }
 
+/**
+ * Cómo entra el contenido de un periodo nuevo. `from` y `to`: { view, start } con `start` el
+ * 'YYYY-MM-DD' de periodRange(), o `from` null (primer pintado). Igual que periodTransition()
+ * en Android (ui/gastos/PeriodTransition.kt), más 'none' para "sin animación".
+ */
+export function periodTransition(from, to) {
+  if (!from || (from.view === to.view && from.start === to.start)) return 'none';
+  if (from.view !== to.view) return 'fade';
+  // Strings ISO 'YYYY-MM-DD': compararlas como texto ordena por fecha.
+  return to.start > from.start ? 'forward' : 'backward';
+}
+
 // ---------- Resumen (mismas reglas que Android: model/Comparison.kt y GastoSummary.kt) ----------
 
 /** Total de cada mes en céntimos: siempre 12 valores, índice 0 = enero. Para el gráfico anual. */

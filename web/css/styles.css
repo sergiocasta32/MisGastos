@@ -27,7 +27,21 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);line-height:1.45}
-.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 120px}
+.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 120px;overflow-x:clip}
+/* overflow-x:clip y no hidden: recorta el desplazamiento de las animaciones sin crear un
+   contenedor de scroll, así la cabecera sticky sigue funcionando. */
+
+/* cambio de periodo: solo entrada (el contenido viejo ya se repintó en el sitio) */
+@keyframes enter-from-right{from{opacity:0;transform:translateX(32px)}}
+@keyframes enter-from-left{from{opacity:0;transform:translateX(-32px)}}
+@keyframes enter-fade{from{opacity:0}}
+#periodContent.enter-forward{animation:enter-from-right .25s ease-out}
+#periodContent.enter-backward{animation:enter-from-left .25s ease-out}
+#periodContent.enter-fade{animation:enter-fade .25s ease-out}
+
+/* gasto nuevo en el periodo visible */
+@keyframes row-in{from{opacity:0;transform:translateY(-8px)}}
+.mov.enter{animation:row-in .25s ease-out}
 
 header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding-block:16px 10px;z-index:5}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
@@ -52,7 +66,12 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .total-card .amount{font-family:var(--display);font-size:2.3rem;font-weight:600;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums}
 .total-card .sub{color:var(--muted);font-size:.85rem;margin-top:2px}
 /* comparación con el periodo anterior (contraste sobre --surface ≥ 4,5 en claro y oscuro) */
-.cmp{font-size:.85rem;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums}
+/* Aparece con fundido y crece en altura. Truco de grid: una fila de 0fr a 1fr se puede animar
+   (height:auto no). visibility se oculta al final de la transición: mientras está oculta, ni se
+   lee con lector de pantalla ni se puede seleccionar. */
+.cmp-wrap{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .25s ease-out,opacity .25s ease-out,visibility .25s}
+.cmp-wrap.show{grid-template-rows:1fr;opacity:1;visibility:visible}
+.cmp{min-height:0;overflow:hidden;font-size:.85rem;font-weight:600;padding-top:6px;font-variant-numeric:tabular-nums}
 .cmp.up{color:var(--danger)}
 .cmp.down{color:var(--accent)}
 .cmp.same{color:var(--muted)}
@@ -64,7 +83,7 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .year-chart button:hover .bar-area i{opacity:.8}
 .year-chart button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .year-chart .bar-area{width:100%;height:96px;display:flex;align-items:flex-end;justify-content:center}
-.year-chart .bar-area i{display:block;width:70%;min-height:3px;background:var(--accent);border-radius:4px 4px 0 0}
+.year-chart .bar-area i{display:block;width:70%;min-height:3px;background:var(--accent);border-radius:4px 4px 0 0;transition:height .25s ease-out}
 
 /* categorías */
 .cats{margin-top:18px;display:flex;flex-direction:column;gap:2px}
@@ -97,7 +116,16 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 
 /* hojas (modal inferior) */
 .sheet-bg{position:fixed;inset:0;background:rgba(10,12,16,.45);display:none;align-items:flex-end;justify-content:center;z-index:30}
-.sheet-bg.open{display:flex}
+.sheet-bg.open{display:flex;animation:bg-in .25s ease-out}
+.sheet-bg.open .sheet{animation:sheet-up .25s ease-out}
+/* Cerrar: el camino inverso, más rápido. forwards = se queda en el estado final hasta que
+   ui.closeBackdrop quita las clases al acabar (si no, volvería a verse un instante). */
+.sheet-bg.closing{animation:bg-out .15s ease-in forwards}
+.sheet-bg.closing .sheet{animation:sheet-down .15s ease-in forwards}
+@keyframes bg-in{from{background:rgba(10,12,16,0)}}
+@keyframes bg-out{to{background:rgba(10,12,16,0)}}
+@keyframes sheet-up{from{transform:translateY(100%)}}
+@keyframes sheet-down{to{transform:translateY(100%)}}
 .sheet{background:var(--surface);width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;border-radius:20px 20px 0 0;padding:20px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 30px rgba(0,0,0,.2)}
 .sheet h3{font-family:var(--display);margin:0 0 14px;font-size:1.1rem}
 .field{margin-bottom:12px}
@@ -137,3 +165,9 @@ body:not([data-auth="out"]) .login{display:none}
 /* avisos */
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(90vw,480px);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.88rem;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
 .toast.show{opacity:1}
+
+/* "Reducir movimiento" del sistema: todo instantáneo. Duración casi 0 y no "none" a propósito:
+   así las animaciones siguen terminando y animationend llega (las hojas se cierran bien). */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}

@@ -57,21 +57,25 @@
     </div>
   </header>
 
-  <div class="total-card">
-    <div class="cap">Total gastado</div>
-    <div class="amount" id="total">0,00 €</div>
-    <div class="sub" id="totalSub">—</div>
-    <div class="cmp" id="totalCmp" hidden></div>
+  <!-- Lo que depende del periodo visible: entra animado al cambiar de periodo (ui.animatePeriodChange).
+       La cabecera de arriba queda fuera, fija. -->
+  <div id="periodContent">
+    <div class="total-card">
+      <div class="cap">Total gastado</div>
+      <div class="amount" id="total">0,00 €</div>
+      <div class="sub" id="totalSub">—</div>
+      <div class="cmp-wrap" id="totalCmpWrap"><div class="cmp" id="totalCmp"></div></div>
+    </div>
+
+    <section class="year-chart" id="yearChart" aria-label="Gasto por mes" hidden></section>
+
+    <section class="cats" id="cats"></section>
+
+    <section class="list">
+      <h2>Movimientos</h2>
+      <div id="movs"></div>
+    </section>
   </div>
-
-  <section class="year-chart" id="yearChart" aria-label="Gasto por mes" hidden></section>
-
-  <section class="cats" id="cats"></section>
-
-  <section class="list">
-    <h2>Movimientos</h2>
-    <div id="movs"></div>
-  </section>
 </div>
 
 <button class="fab app-only" id="addBtn" aria-label="Añadir gasto">+</button>
