@@ -1,0 +1,67 @@
+package com.sergiocv.misgastos.ui.gastos
+
+import com.sergiocv.misgastos.data.GastosRepository
+import com.sergiocv.misgastos.data.UserSession
+import com.sergiocv.misgastos.model.Gasto
+import com.sergiocv.misgastos.model.GastoInput
+import com.sergiocv.misgastos.model.Period
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+
+/**
+ * Doble falso de [GastosRepository]: guarda en listas lo que le piden y deja
+ * simular errores o escrituras que no terminan nunca (sin conexión).
+ */
+class FakeGastosRepository : GastosRepository {
+
+    /** Lo que emite watch(); el test decide cuándo llegan los gastos con emit(). */
+    val results = MutableSharedFlow<List<Gasto>>(replay = 1)
+
+    val watchedPeriods = mutableListOf<Period>()
+    val created = mutableListOf<GastoInput>()
+    val updated = mutableListOf<Pair<String, GastoInput>>()
+    val deleted = mutableListOf<String>()
+
+    /** Si no es null, watch() falla con este error. */
+    var watchError: Exception? = null
+
+    /** Si no es null, las escrituras lo lanzan (el servidor las rechaza). */
+    var writeError: Exception? = null
+
+    /** true = las escrituras se quedan esperando para siempre (servidor sin responder). */
+    var hangWrites = false
+
+    override fun watch(uid: String, period: Period): Flow<List<Gasto>> {
+        watchedPeriods += period
+        val error = watchError
+        return if (error != null) flow { throw error } else results
+    }
+
+    override suspend fun create(uid: String, input: GastoInput) {
+        write { created += input }
+    }
+
+    override suspend fun update(uid: String, id: String, input: GastoInput) {
+        write { updated += id to input }
+    }
+
+    override suspend fun delete(uid: String, id: String) {
+        write { deleted += id }
+    }
+
+    /** Apunta la escritura y después simula la respuesta del servidor. */
+    private suspend fun write(record: () -> Unit) {
+        record()
+        if (hangWrites) awaitCancellation()
+        writeError?.let { throw it }
+    }
+}
+
+/** Doble falso de [UserSession]: el test cambia el uid cuando quiera. */
+class FakeUserSession(initialUid: String? = "uid-1") : UserSession {
+    override val uid = MutableStateFlow(initialUid)
+    override val currentUid: String? get() = uid.value
+}
