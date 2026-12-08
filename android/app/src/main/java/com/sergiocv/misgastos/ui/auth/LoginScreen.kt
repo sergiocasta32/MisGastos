@@ -1,5 +1,6 @@
 package com.sergiocv.misgastos.ui.auth
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -14,15 +15,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.ui.theme.MisGastosTheme
 
 /** Pantalla sin sesión: título, texto breve y botón para entrar con Google. */
 @Composable
 fun LoginScreen(
-    error: String?,
+    @StringRes error: Int?,
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -34,22 +37,22 @@ fun LoginScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Mis Gastos", style = MaterialTheme.typography.headlineLarge)
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Controla tus gastos mensuales y anuales.",
+            stringResource(R.string.login_tagline),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(32.dp))
         Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) {
-            Text("Entrar con Google")
+            Text(stringResource(R.string.login_sign_in))
         }
         if (error != null) {
             Spacer(Modifier.height(16.dp))
             Text(
-                error,
+                stringResource(error),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
@@ -62,6 +65,6 @@ fun LoginScreen(
 @Composable
 private fun LoginScreenPreview() {
     MisGastosTheme {
-        LoginScreen(error = "No se pudo iniciar sesión", onSignIn = {})
+        LoginScreen(error = R.string.error_sign_in, onSignIn = {})
     }
 }

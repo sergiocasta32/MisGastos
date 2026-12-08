@@ -34,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.ViewMode
 
@@ -55,10 +58,12 @@ fun GastosRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    // Los avisos llegan como id de texto; se traducen aquí (dentro de la corrutina no hay stringResource).
+    val resources = LocalResources.current
 
     // Recoge los avisos mientras la pantalla está visible; cada uno se muestra una sola vez.
     LaunchedEffect(viewModel) {
-        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+        viewModel.messages.collect { snackbarHostState.showSnackbar(resources.getString(it)) }
     }
 
     GastosScreen(
@@ -96,14 +101,16 @@ fun GastosScreen(
     onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
 ) {
+    // semantics { } no es @Composable: el texto se lee antes, aquí.
+    val changeThemeLabel = stringResource(R.string.gastos_change_theme)
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Mis Gastos", fontWeight = FontWeight.Medium) },
+                title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Medium) },
                 actions = {
                     IconButton(
                         onClick = onToggleTheme,
-                        modifier = Modifier.semantics { contentDescription = "Cambiar tema" },
+                        modifier = Modifier.semantics { contentDescription = changeThemeLabel },
                     ) {
                         Text("◐", fontSize = 20.sp)
                     }
@@ -116,7 +123,7 @@ fun GastosScreen(
             ExtendedFloatingActionButton(
                 onClick = onAdd,
                 icon = { Text("+", fontSize = 22.sp) },
-                text = { Text("Añadir") },
+                text = { Text(stringResource(R.string.gastos_add)) },
             )
         },
     ) { innerPadding ->
@@ -144,20 +151,20 @@ fun GastosScreen(
                 )
             }
             if (summary.byCategory.isNotEmpty()) {
-                item(key = "categories-label") { SectionLabel("Por categoría") }
+                item(key = "categories-label") { SectionLabel(stringResource(R.string.gastos_by_category)) }
                 items(summary.byCategory, key = { "category-${it.category.id}" }) {
                     CategoryTotalRow(it)
                 }
                 item(key = "categories-space") { Spacer(Modifier.height(16.dp)) }
             }
-            item(key = "list-label") { SectionLabel("Movimientos") }
+            item(key = "list-label") { SectionLabel(stringResource(R.string.gastos_movements)) }
             if (summary.items.isEmpty()) {
                 item(key = "empty") {
                     Text(
                         if (state.loading) {
-                            "Cargando…"
+                            stringResource(R.string.gastos_loading)
                         } else {
-                            "No hay gastos en este periodo.\nPulsa + para añadir el primero."
+                            stringResource(R.string.gastos_empty)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -180,17 +187,18 @@ fun GastosScreen(
 @Composable
 private fun AccountMenu(email: String, onSignOut: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val menuLabel = stringResource(R.string.gastos_menu)
     Box {
         IconButton(
             onClick = { expanded = true },
-            modifier = Modifier.semantics { contentDescription = "Menú" },
+            modifier = Modifier.semantics { contentDescription = menuLabel },
         ) {
             Text("⋯", fontSize = 22.sp)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(email) }, onClick = {}, enabled = false)
             DropdownMenuItem(
-                text = { Text("Cerrar sesión") },
+                text = { Text(stringResource(R.string.gastos_sign_out)) },
                 onClick = {
                     expanded = false
                     onSignOut()
@@ -217,8 +225,8 @@ private fun ModeSelector(selected: ViewMode, onModeChange: (ViewMode) -> Unit) {
             ) {
                 Text(
                     when (mode) {
-                        ViewMode.MONTH -> "Mensual"
-                        ViewMode.YEAR -> "Anual"
+                        ViewMode.MONTH -> stringResource(R.string.gastos_mode_month)
+                        ViewMode.YEAR -> stringResource(R.string.gastos_mode_year)
                     },
                 )
             }
@@ -229,6 +237,8 @@ private fun ModeSelector(selected: ViewMode, onModeChange: (ViewMode) -> Unit) {
 /** ‹ Diciembre 2026 › */
 @Composable
 private fun PeriodNavigator(label: String, onShift: (Int) -> Unit) {
+    val previousLabel = stringResource(R.string.gastos_previous_period)
+    val nextLabel = stringResource(R.string.gastos_next_period)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -238,14 +248,14 @@ private fun PeriodNavigator(label: String, onShift: (Int) -> Unit) {
     ) {
         IconButton(
             onClick = { onShift(-1) },
-            modifier = Modifier.semantics { contentDescription = "Periodo anterior" },
+            modifier = Modifier.semantics { contentDescription = previousLabel },
         ) {
             Text("‹", fontSize = 26.sp)
         }
         Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         IconButton(
             onClick = { onShift(1) },
-            modifier = Modifier.semantics { contentDescription = "Periodo siguiente" },
+            modifier = Modifier.semantics { contentDescription = nextLabel },
         ) {
             Text("›", fontSize = 26.sp)
         }

@@ -15,10 +15,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.formatCents
@@ -29,6 +31,7 @@ import java.time.LocalDate
 /** Un movimiento de la lista: icono de la categoría, concepto, "Hogar · 5 dic" e importe. */
 @Composable
 fun GastoRow(gasto: Gasto, modifier: Modifier = Modifier) {
+    val notSynced = stringResource(R.string.row_not_synced)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -57,7 +60,7 @@ fun GastoRow(gasto: Gasto, modifier: Modifier = Modifier) {
                     append(gasto.category.label)
                     append(" · ")
                     append(gasto.date.shortLabel())
-                    if (gasto.pending) append(" · sin sincronizar")
+                    if (gasto.pending) append(" · ").append(notSynced)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

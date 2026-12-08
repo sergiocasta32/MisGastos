@@ -4,6 +4,11 @@ package com.sergiocv.misgastos.model
  * Categorías fijas de la v1. Mismos ids, nombres, colores e iconos que la web
  * (web/js/model.js): un gasto creado en un cliente se ve igual en el otro.
  * El orden de las entradas es el orden en que se muestran.
+ *
+ * Los nombres viven aquí y no en strings.xml a propósito, igual que los meses (Dates.kt) y
+ * los textos de Period y GastoSummary: son datos del dominio compartidos con la web, y
+ * model/ es Kotlin puro (sin Android) para poder testearlo en la JVM. Los textos de
+ * interfaz (botones, títulos, errores) sí están en res/values/strings.xml.
  */
 enum class Category(
     val id: String,

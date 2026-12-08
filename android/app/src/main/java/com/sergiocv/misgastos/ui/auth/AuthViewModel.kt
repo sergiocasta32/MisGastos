@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sergiocv.misgastos.MisGastosApplication
+import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.data.AuthRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +26,8 @@ import kotlinx.coroutines.launch
  */
 class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
 
-    /** Error del último intento de login (null = ninguno). */
-    private val signInError = MutableStateFlow<String?>(null)
+    /** Error del último intento de login, como id de texto de strings.xml (null = ninguno). */
+    private val signInError = MutableStateFlow<Int?>(null)
 
     val uiState: StateFlow<AuthUiState> =
         combine(repository.currentUser, signInError) { user, error ->
@@ -49,12 +50,12 @@ class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
             } catch (e: GetCredentialCancellationException) {
                 // El usuario cerró la ventana de Google: no es un error.
             } catch (e: NoCredentialException) {
-                signInError.value = "No hay ninguna cuenta de Google en el móvil"
+                signInError.value = R.string.error_no_google_account
             } catch (e: CancellationException) {
                 throw e // La corrutina se canceló (p. ej. se cerró la pantalla): no tragárselo.
             } catch (e: Exception) {
                 Log.w(TAG, "Sign-in failed", e)
-                signInError.value = "No se pudo iniciar sesión"
+                signInError.value = R.string.error_sign_in
             }
         }
     }
