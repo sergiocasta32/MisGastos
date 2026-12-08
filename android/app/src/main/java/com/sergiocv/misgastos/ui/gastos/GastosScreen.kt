@@ -72,6 +72,7 @@ fun GastosRoute(
         snackbarHostState = snackbarHostState,
         onModeChange = viewModel::setMode,
         onShift = viewModel::shiftPeriod,
+        onMonthClick = viewModel::openMonth,
         onAdd = viewModel::openNew,
         onEdit = viewModel::openEdit,
         onToggleTheme = onToggleTheme,
@@ -96,6 +97,7 @@ fun GastosScreen(
     snackbarHostState: SnackbarHostState,
     onModeChange: (ViewMode) -> Unit,
     onShift: (Int) -> Unit,
+    onMonthClick: (Int) -> Unit,
     onAdd: () -> Unit,
     onEdit: (Gasto) -> Unit,
     onToggleTheme: () -> Unit,
@@ -147,8 +149,19 @@ fun GastosScreen(
                     caption = state.period.totalCaption,
                     totalCents = summary.totalCents,
                     countLabel = summary.countLabel,
+                    comparison = state.comparison,
                     modifier = Modifier.padding(bottom = 16.dp),
                 )
+            }
+            // Solo en la vista Anual (en Mensual monthlyTotals es null).
+            state.monthlyTotals?.let { totals ->
+                item(key = "year-chart") {
+                    YearChart(
+                        totals = totals,
+                        onMonthClick = onMonthClick,
+                        modifier = Modifier.padding(bottom = 16.dp),
+                    )
+                }
             }
             if (summary.byCategory.isNotEmpty()) {
                 item(key = "categories-label") { SectionLabel(stringResource(R.string.gastos_by_category)) }

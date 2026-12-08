@@ -24,3 +24,8 @@ val Surface3Dark = Color(0xFF252D29)
 val OutlineDark = Color(0xFF3A423D)
 val OnSurfaceDark = Color(0xFFE1E3E0)
 val OnSurfaceVariantDark = Color(0xFFBFC9C2)
+
+// "Gastas más que el periodo anterior" (▲): el rojo de la categoría Salud y, en oscuro, el
+// --danger oscuro de la web. Contraste sobre surface: 4,82 (claro) y 5,45 (oscuro), ≥ 4,5.
+val TrendUpLight = Color(0xFFC0493D)
+val TrendUpDark = Color(0xFFE07063)

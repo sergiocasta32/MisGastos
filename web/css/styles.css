@@ -51,6 +51,20 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .total-card .cap{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
 .total-card .amount{font-family:var(--display);font-size:2.3rem;font-weight:600;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums}
 .total-card .sub{color:var(--muted);font-size:.85rem;margin-top:2px}
+/* comparación con el periodo anterior (contraste sobre --surface ≥ 4,5 en claro y oscuro) */
+.cmp{font-size:.85rem;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums}
+.cmp.up{color:var(--danger)}
+.cmp.down{color:var(--accent)}
+.cmp.same{color:var(--muted)}
+
+/* gráfico anual: 12 barras, la del mes de mayor gasto llega arriba; un mes a 0 es una raya */
+.year-chart{display:flex;gap:4px;margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 12px 8px;box-shadow:var(--shadow)}
+.year-chart[hidden]{display:none}
+.year-chart button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;padding:0;color:var(--muted);font-family:var(--font);font-size:.72rem;font-weight:600;cursor:pointer;border-radius:6px}
+.year-chart button:hover .bar-area i{opacity:.8}
+.year-chart button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.year-chart .bar-area{width:100%;height:96px;display:flex;align-items:flex-end;justify-content:center}
+.year-chart .bar-area i{display:block;width:70%;min-height:3px;background:var(--accent);border-radius:4px 4px 0 0}
 
 /* categorías */
 .cats{margin-top:18px;display:flex;flex-direction:column;gap:2px}

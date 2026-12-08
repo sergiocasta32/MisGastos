@@ -17,16 +17,26 @@ import kotlinx.coroutines.flow.flow
  */
 class FakeGastosRepository : GastosRepository {
 
-    /** Lo que emite watch(); el test decide cuándo llegan los gastos con emit(). */
-    val results = MutableSharedFlow<List<Gasto>>(replay = 1)
+    private val resultsByPeriod = mutableMapOf<Period, MutableSharedFlow<List<Gasto>>>()
+
+    /**
+     * Lo que emite watch() para [period]; el test decide cuándo llegan los gastos con emit().
+     * Uno por periodo: así el visible y el anterior pueden llegar por separado. Con replay = 1,
+     * quien empiece a escuchar más tarde recibe el último valor (como la caché de Firestore).
+     */
+    fun resultsFor(period: Period): MutableSharedFlow<List<Gasto>> =
+        resultsByPeriod.getOrPut(period) { MutableSharedFlow(replay = 1) }
 
     val watchedPeriods = mutableListOf<Period>()
     val created = mutableListOf<GastoInput>()
     val updated = mutableListOf<Pair<String, GastoInput>>()
     val deleted = mutableListOf<String>()
 
-    /** Si no es null, watch() falla con este error. */
+    /** Si no es null, watch() falla con este error en todos los periodos. */
     var watchError: Exception? = null
+
+    /** Errores de watch() solo para un periodo concreto. */
+    val watchErrorFor = mutableMapOf<Period, Exception>()
 
     /** Si no es null, las escrituras lo lanzan (el servidor las rechaza). */
     var writeError: Exception? = null
@@ -36,8 +46,8 @@ class FakeGastosRepository : GastosRepository {
 
     override fun watch(uid: String, period: Period): Flow<List<Gasto>> {
         watchedPeriods += period
-        val error = watchError
-        return if (error != null) flow { throw error } else results
+        val error = watchError ?: watchErrorFor[period]
+        return if (error != null) flow { throw error } else resultsFor(period)
     }
 
     override suspend fun create(uid: String, input: GastoInput) {

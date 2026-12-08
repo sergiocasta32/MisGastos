@@ -44,6 +44,13 @@ fun summarize(gastos: List<Gasto>): GastoSummary {
     return GastoSummary(items, total, byCategory, countLabel)
 }
 
+/** Total de cada mes en céntimos: siempre 12 valores, índice 0 = enero. Para el gráfico anual. */
+fun monthlyTotals(gastos: List<Gasto>): List<Long> {
+    val totals = LongArray(12)
+    gastos.forEach { totals[it.date.monthValue - 1] += it.amountCents }
+    return totals.toList()
+}
+
 /** Porcentaje entero de [part] sobre [total]; 0 si el total es 0 (evita dividir entre cero). */
 private fun percentOf(part: Long, total: Long): Int =
     if (total == 0L) 0 else (part * 100.0 / total).roundToInt()

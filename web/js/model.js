@@ -63,6 +63,48 @@ export function periodRange(view, cur) {
   return { start: `${y}-01-01`, end: `${y + 1}-01-01` };
 }
 
+/**
+ * Día 1 del periodo desplazado `step` meses (vista mensual) o años (anual): -1 = anterior.
+ * Siempre al día 1: con setMonth() un 31 de marzo "menos un mes" daría 3 de marzo.
+ */
+export function shiftDate(view, cur, step) {
+  const y = cur.getFullYear();
+  const m = cur.getMonth();
+  return view === 'month' ? new Date(y, m + step, 1) : new Date(y + step, m, 1);
+}
+
+// ---------- Resumen (mismas reglas que Android: model/Comparison.kt y GastoSummary.kt) ----------
+
+/** Total de cada mes en céntimos: siempre 12 valores, índice 0 = enero. Para el gráfico anual. */
+export function monthlyTotals(gastos) {
+  const totals = new Array(12).fill(0);
+  gastos.forEach((g) => { totals[Number(g.date.slice(5, 7)) - 1] += g.amountCents; });
+  return totals;
+}
+
+/**
+ * Línea bajo el total frente al periodo anterior: { text, trend: 'up' | 'down' | 'same' },
+ * o null si no hay nada que comparar (los dos a 0). `previousCur`: un día del periodo anterior.
+ */
+export function compareTotals(currentCents, previousCents, view, previousCur) {
+  const name = view === 'month'
+    ? MONTHS[previousCur.getMonth()].toLowerCase()
+    : String(previousCur.getFullYear());
+  if (currentCents === 0 && previousCents === 0) return null;
+  if (previousCents === 0) return { text: `Sin gastos en ${name}`, trend: 'same' };
+  if (currentCents === previousCents) return { text: `= que ${name}`, trend: 'same' };
+
+  const up = currentCents > previousCents;
+  // Redondeo con mitades hacia arriba solo con enteros (12,5 → 13); mínimo 1 si son distintos.
+  const diff = Math.abs(currentCents - previousCents);
+  const percent = Math.max(1, Math.floor((2 * diff * 100 + previousCents) / (2 * previousCents)));
+  //   = espacio de no separación: "12 %" nunca se parte en dos líneas.
+  return {
+    text: `${up ? '▲' : '▼'} ${percent} % · ${name}: ${formatCents(previousCents)}`,
+    trend: up ? 'up' : 'down',
+  };
+}
+
 // ---------- Validación ----------
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
