@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import java.time.LocalDate
 
 /**
  * Doble falso de [GastosRepository]: guarda en listas lo que le piden y deja
@@ -43,6 +44,17 @@ class FakeGastosRepository : GastosRepository {
 
     /** true = las escrituras se quedan esperando para siempre (servidor sin responder). */
     var hangWrites = false
+
+    /** Lo que emite watchOldestDate(); el test decide cuándo (y si) llega con emit(). */
+    val oldest = MutableSharedFlow<LocalDate?>(replay = 1)
+
+    /** Si no es null, watchOldestDate() falla con este error. */
+    var oldestError: Exception? = null
+
+    override fun watchOldestDate(uid: String): Flow<LocalDate?> {
+        val error = oldestError
+        return if (error != null) flow { throw error } else oldest
+    }
 
     override fun watch(uid: String, period: Period): Flow<List<Gasto>> {
         watchedPeriods += period

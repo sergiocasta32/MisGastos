@@ -40,6 +40,7 @@ import com.sergiocv.misgastos.ui.theme.misGastosColors
 fun PeriodContent(
     state: GastosUiState,
     onMonthClick: (Int) -> Unit,
+    onToggleYear: (Int) -> Unit,
     onEdit: (Gasto) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -52,7 +53,7 @@ fun PeriodContent(
     LaunchedEffect(state.loading) {
         if (!state.loading) rowsReady = true
     }
-    val hasCard = state.monthlyTotals != null || summary.byCategory.isNotEmpty()
+    val hasCard = state.yearChart != null || summary.byCategory.isNotEmpty()
     // Sin padding lateral en la lista: el bloque del total va de borde a borde. Cada uno de los
     // demás elementos se pone su propio margen de 16 dp.
     LazyColumn(
@@ -74,6 +75,7 @@ fun PeriodContent(
                     state = state,
                     animate = rowsReady,
                     onMonthClick = onMonthClick,
+                    onToggleYear = onToggleYear,
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
                         .overlapAbove(FloatingCardOverlap),
@@ -118,13 +120,14 @@ private val FloatingCardShape = RoundedCornerShape(18.dp)
 
 /**
  * Tarjeta blanca que "flota" sobre el borde de abajo del bloque del total: en la vista Anual el
- * gráfico de 12 barras y, si hay gastos, "Por categoría" (barra repartida + chips).
+ * gráfico de líneas con sus chips de años y, si hay gastos, "Por categoría" (barra + chips).
  */
 @Composable
 private fun FloatingCard(
     state: GastosUiState,
     animate: Boolean,
     onMonthClick: (Int) -> Unit,
+    onToggleYear: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -134,14 +137,14 @@ private fun FloatingCard(
             .background(misGastosColors().card, FloatingCardShape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        state.monthlyTotals?.let { totals ->
-            YearChart(totals = totals, onMonthClick = onMonthClick)
+        state.yearChart?.let { chart ->
+            YearChart(chart = chart, onMonthClick = onMonthClick, onToggleYear = onToggleYear)
         }
         val byCategory = state.summary.byCategory
         if (byCategory.isNotEmpty()) {
             SectionLabel(
                 stringResource(R.string.gastos_by_category),
-                Modifier.padding(top = if (state.monthlyTotals != null) 12.dp else 0.dp),
+                Modifier.padding(top = if (state.yearChart != null) 12.dp else 0.dp),
             )
             CategorySummary(byCategory, animate = animate)
         }

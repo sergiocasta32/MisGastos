@@ -87,6 +87,7 @@ fun GastosRoute(
         onModeChange = viewModel::setMode,
         onShift = viewModel::shiftPeriod,
         onMonthClick = viewModel::openMonth,
+        onToggleYear = viewModel::toggleYear,
         onAdd = viewModel::openNew,
         onEdit = viewModel::openEdit,
         onToggleTheme = onToggleTheme,
@@ -112,6 +113,7 @@ fun GastosScreen(
     onModeChange: (ViewMode) -> Unit,
     onShift: (Int) -> Unit,
     onMonthClick: (Int) -> Unit,
+    onToggleYear: (Int) -> Unit,
     onAdd: () -> Unit,
     onEdit: (Gasto) -> Unit,
     onToggleTheme: () -> Unit,
@@ -207,7 +209,12 @@ fun GastosScreen(
             ) { periodState ->
                 // Ojo: periodState, NUNCA state. Cada contenido pinta SU periodo; con state, el
                 // contenido que entra y el que sale pintarían los mismos datos.
-                PeriodContent(state = periodState, onMonthClick = onMonthClick, onEdit = onEdit)
+                PeriodContent(
+                    state = periodState,
+                    onMonthClick = onMonthClick,
+                    onToggleYear = onToggleYear,
+                    onEdit = onEdit,
+                )
             }
         }
     }

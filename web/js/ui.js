@@ -1,7 +1,8 @@
 // Vista: pinta el estado y lee formularios. No sabe nada de Firebase.
 import {
   CATEGORIES, MONTHS, categoryById, centsToInput, compareTotals, formatCents,
-  monthlyTotals, parseEurosToCents, parseIsoDate, periodRange, shiftDate, todayIso,
+  monthAccessibilityLabel, parseEurosToCents, parseIsoDate, periodRange, shiftDate, todayIso,
+  yearSeries,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,9 +22,10 @@ const byNewest = (a, b) => b.date.localeCompare(a.date) || b.createdMs - a.creat
 
 const sumCents = (gastos) => gastos.reduce((sum, g) => sum + g.amountCents, 0);
 
-export function render({
-  view, cur, gastos, loading, loadFailed, previousGastos,
-}) {
+export function render(state) {
+  const {
+    view, cur, gastos, loading, loadFailed, previousGastos,
+  } = state;
   $('periodLabel').textContent = view === 'month'
     ? `${MONTHS[cur.getMonth()]} ${cur.getFullYear()}`
     : String(cur.getFullYear());
@@ -50,7 +52,7 @@ export function render({
   renderComparison(comparable
     ? compareTotals(total, sumCents(previousGastos), view, shiftDate(view, cur, -1))
     : null, key);
-  renderYearChart(view, cur, items);
+  renderYearChart(state);
   renderCategories(items, total, key);
   renderList(items, loading, key);
 }
@@ -93,11 +95,23 @@ function renderComparison(comparison, key) {
 }
 
 /**
- * 12 barras (enero → diciembre) proporcionales al mes de mayor gasto; solo en la vista anual.
- * El gráfico se crea una vez por año y en los repintados siguientes solo se cambian alturas y
- * etiquetas: si se recreara cada vez, la transición de altura del CSS no tendría de dónde partir.
+ * Gráfico de la vista anual: chips de años, la línea del año visible con su área y, encima, las
+ * líneas de los años comparados (mismas reglas que Android). Dibujado en SVG, sin librerías.
+ *
+ * El esqueleto (chips, SVG, columnas pulsables, iniciales) se crea una vez por año visible; así la
+ * animación de subida (.rise en styles.css) solo se ve al aparecer el gráfico y no en cada
+ * repintado. En los repintados se rehacen los chips y las líneas.
  */
-function renderYearChart(view, cur, items) {
+const CHART_W = 300; // viewBox: el SVG escala con el ancho; las columnas, en % del mismo ancho
+const CHART_BASE = 104; // y de la base (0 €)
+const CHART_PLOT = 96; // alto útil por encima de la base
+
+/** Años comparados cuya línea apareció ya, para animar con fundido solo las nuevas. */
+let shownComparedYears = new Set();
+
+function renderYearChart({
+  view, cur, gastos, availableYears: years, selectedYears, comparedLines,
+}) {
   const chart = $('yearChart');
   chart.hidden = view !== 'year';
   if (chart.hidden) {
@@ -105,23 +119,78 @@ function renderYearChart(view, cur, items) {
     delete chart.dataset.key;
     return;
   }
-  const key = String(cur.getFullYear());
+  const visibleYear = cur.getFullYear();
+  const key = String(visibleYear);
   if (chart.dataset.key !== key) {
-    // Gráfico nuevo (entrar en Anual u otro año): barras a 0, así crecen desde la raya.
     chart.dataset.key = key;
-    chart.innerHTML = MONTHS.map((name, i) => `<button type="button" data-month="${i}">
-      <span class="bar-area"><i style="height:0%"></i></span>
-      <span class="ini" aria-hidden="true">${name[0]}</span>
-    </button>`).join('');
-    // Mismo truco que en animatePeriodChange: el navegador "ve" la altura 0 antes del cambio.
-    void chart.offsetWidth;
+    chart.innerHTML = `<div class="year-chips"></div>
+      <div class="chart-area">
+        <svg viewBox="0 0 ${CHART_W} 110" aria-hidden="true" focusable="false">
+          <defs><linearGradient id="yc-area" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" style="stop-color:var(--accent);stop-opacity:.32"/>
+            <stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/>
+          </linearGradient></defs>
+          <g class="rise"></g>
+        </svg>
+        <div class="cols">${MONTHS.map((_, i) => `<button type="button" data-month="${i}"></button>`).join('')}</div>
+      </div>
+      <div class="year-ini" aria-hidden="true">${MONTHS.map((m) => `<span>${m[0]}</span>`).join('')}</div>`;
+    shownComparedYears = new Set();
   }
-  const totals = monthlyTotals(items);
-  const max = Math.max(...totals);
-  chart.querySelectorAll('button').forEach((button, i) => {
-    button.setAttribute('aria-label', `${MONTHS[i]}: ${formatCents(totals[i])}`);
-    // A 0 queda la raya de min-height.
-    button.querySelector('i').style.height = `${max ? (totals[i] / max) * 100 : 0}%`;
+
+  // Encendidos de verdad: sin los que fallaron (su chip sale apagado). El orden da el estilo:
+  // el 1.º ocre discontinuo (s2), el 2.º azul de puntos (s3); el visible es s1.
+  const effective = selectedYears.filter((y) => comparedLines.get(y)?.status !== 'failed');
+  const styleOf = (year) => (year === visibleYear ? 's1' : `s${effective.indexOf(year) + 2}`);
+
+  chart.querySelector('.year-chips').innerHTML = years.length > 1
+    ? years.map((year) => {
+      const on = year === visibleYear || effective.includes(year);
+      return `<button type="button" class="ychip${on ? ` ${styleOf(year)}` : ''}" data-year="${year}"
+        aria-pressed="${on}"${year === visibleYear ? ' disabled' : ''}>${on ? '<i class="sw"></i>' : ''}${year}</button>`;
+    }).join('')
+    : ''; // con un solo año posible no hay nada que comparar
+
+  const visible = { year: visibleYear, totals: yearSeries(gastos, visibleYear, new Date()) };
+  const compared = effective
+    .filter((year) => comparedLines.get(year)?.status === 'ok')
+    .map((year) => ({ year, totals: comparedLines.get(year).totals }));
+  const lines = [visible, ...compared];
+
+  // Escala común: el punto más alto de todas las líneas visibles llega arriba.
+  const max = Math.max(1, ...lines.flatMap((l) => l.totals.filter((t) => t != null)));
+  const x = (i) => (CHART_W / 12) * (i + 0.5); // centro de la columna del mes
+  const y = (cents) => CHART_BASE - (cents / max) * CHART_PLOT;
+  // Puntos hasta el primer mes sin dato (en el año en curso, los futuros van al final).
+  const pointsOf = (totals) => {
+    const points = [];
+    for (let i = 0; i < 12 && totals[i] != null; i += 1) points.push([x(i), y(totals[i])]);
+    return points;
+  };
+  const polyline = (points) => points.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+
+  // Primero las comparadas; encima, el área y la línea del visible.
+  let svg = compared.map((line) => {
+    const points = pointsOf(line.totals);
+    if (points.length < 2) return '';
+    const isNew = !shownComparedYears.has(line.year);
+    return `<polyline class="ln ln-${effective.indexOf(line.year) + 1}${isNew ? ' enter' : ''}" points="${polyline(points)}"/>`;
+  }).join('');
+  shownComparedYears = new Set(compared.map((l) => l.year));
+
+  const vPoints = pointsOf(visible.totals);
+  if (vPoints.length) {
+    const first = vPoints[0][0].toFixed(1);
+    const last = vPoints[vPoints.length - 1][0].toFixed(1);
+    svg += `<path class="area" d="M${first},${CHART_BASE} L${polyline(vPoints)} L${last},${CHART_BASE} Z"/>`;
+    svg += `<polyline class="ln ln-visible" points="${polyline(vPoints)}"/>`;
+    svg += vPoints.map(([px, py]) => `<circle class="pt" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.8"/>`).join('');
+  }
+  chart.querySelector('.rise').innerHTML = svg;
+
+  // Columnas pulsables a todo el alto: abren el mes y dicen todas las cifras al lector de pantalla.
+  chart.querySelectorAll('.cols button').forEach((button, i) => {
+    button.setAttribute('aria-label', monthAccessibilityLabel(i, lines));
   });
 }
 
