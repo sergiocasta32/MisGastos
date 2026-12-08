@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -23,8 +22,7 @@ import com.sergiocv.misgastos.model.Comparison
 import com.sergiocv.misgastos.model.Trend
 import com.sergiocv.misgastos.model.formatCents
 import com.sergiocv.misgastos.ui.theme.MisGastosTheme
-import com.sergiocv.misgastos.ui.theme.TrendUpDark
-import com.sergiocv.misgastos.ui.theme.TrendUpLight
+import com.sergiocv.misgastos.ui.theme.misGastosColors
 
 /**
  * Tarjeta de color primario con el total del periodo ("TOTAL · DICIEMBRE", importe, nº de
@@ -91,10 +89,8 @@ private const val PILL_EXIT_MS = 150
 @Composable
 private fun ComparisonPill(comparison: Comparison, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    // MaterialTheme no dice si el tema es oscuro; un fondo con poca luminancia lo es.
-    val dark = colors.surface.luminance() < 0.5f
     val textColor = when (comparison.trend) {
-        Trend.UP -> if (dark) TrendUpDark else TrendUpLight
+        Trend.UP -> misGastosColors().trendUp
         Trend.DOWN -> colors.primary
         Trend.SAME -> colors.onSurfaceVariant
     }

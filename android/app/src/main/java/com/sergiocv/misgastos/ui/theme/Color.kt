@@ -29,3 +29,19 @@ val OnSurfaceVariantDark = Color(0xFFBFC9C2)
 // --danger oscuro de la web. Contraste sobre surface: 4,82 (claro) y 5,45 (oscuro), ≥ 4,5.
 val TrendUpLight = Color(0xFFC0493D)
 val TrendUpDark = Color(0xFFE07063)
+
+// Rediseño B (docs/rediseno-b-diseno.md). Degradado vertical de la cabecera y el bloque del total,
+// de arriba abajo. Texto blanco encima: ≥ 4,5:1 en todo el degradado (peor caso, 4,70 sobre
+// #38806A; el #3F8F74 de la maqueta se descartó porque daba 3,89).
+val GradientTopLight = Color(0xFF1F5546)
+val GradientSeamLight = Color(0xFF2F6D5B)
+val GradientBottomLight = Color(0xFF38806A)
+val GradientTopDark = Color(0xFF0F2A23)
+val GradientSeamDark = Color(0xFF163D33)
+val GradientBottomDark = Color(0xFF1F5546)
+
+// Fondo de la pantalla (las tarjetas blancas destacan sobre él) y color de las tarjetas.
+val ScreenBackgroundLight = Color(0xFFF2F5F3)
+val ScreenBackgroundDark = Color(0xFF141817)
+val CardLight = Color(0xFFFFFFFF)
+val CardDark = Color(0xFF1E2422)
