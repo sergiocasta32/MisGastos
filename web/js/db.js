@@ -1,4 +1,4 @@
-// Acceso a datos: users/{uid}/gastos. Es el "repositorio" de la web.
+// Acceso a datos: users/{uid}/gastos y users/{uid}/settings/budget. Es el "repositorio" de la web.
 //
 // Ojo con las escrituras: con la caché offline, setDoc/updateDoc/deleteDoc/commit
 // aplican el cambio en local al instante (onSnapshot lo ve ya), pero su promesa
@@ -9,8 +9,10 @@ import {
   collection, db, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query,
   serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
 } from './firebase.js';
+import { budgetFromData } from './model.js';
 
 const gastosRef = (uid) => collection(db, 'users', uid, 'gastos');
+const budgetRef = (uid) => doc(db, 'users', uid, 'settings', 'budget');
 
 function toGasto(snapshot) {
   // 'estimate': mientras el serverTimestamp está pendiente, usa la hora local.
@@ -83,6 +85,27 @@ export function restoreGasto(uid, gasto) {
     createdAt: createdMs > 0 ? Timestamp.fromMillis(createdMs) : serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+}
+
+// ---------- Presupuesto mensual: users/{uid}/settings/budget (uno por usuario) ----------
+
+/**
+ * Presupuesto en céntimos en tiempo real: onData recibe un número, o null si no hay presupuesto
+ * (o el documento no es válido). Devuelve la función para dejar de escuchar.
+ */
+export function watchBudget(uid, onData, onError) {
+  // data() es undefined si el documento no existe: budgetFromData lo convierte en null.
+  return onSnapshot(budgetRef(uid), (snap) => onData(budgetFromData(snap.data())), onError);
+}
+
+/** Crea o sustituye el documento entero (solo quedan monthlyCents y updatedAt). */
+export function saveBudget(uid, monthlyCents) {
+  return setDoc(budgetRef(uid), { monthlyCents, updatedAt: serverTimestamp() });
+}
+
+/** Quitar el presupuesto = borrar el documento. */
+export function clearBudget(uid) {
+  return deleteDoc(budgetRef(uid));
 }
 
 /** Todos los gastos del usuario, en el formato del modelo (sin timestamps). */
