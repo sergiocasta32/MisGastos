@@ -32,6 +32,7 @@ class FakeGastosRepository : GastosRepository {
     val created = mutableListOf<GastoInput>()
     val updated = mutableListOf<Pair<String, GastoInput>>()
     val deleted = mutableListOf<String>()
+    val restored = mutableListOf<Gasto>()
 
     /** Si no es null, watch() falla con este error en todos los periodos. */
     var watchError: Exception? = null
@@ -72,6 +73,10 @@ class FakeGastosRepository : GastosRepository {
 
     override suspend fun delete(uid: String, id: String) {
         write { deleted += id }
+    }
+
+    override suspend fun restore(uid: String, gasto: Gasto) {
+        write { restored += gasto }
     }
 
     /** Apunta la escritura y después simula la respuesta del servidor. */

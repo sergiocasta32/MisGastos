@@ -1,7 +1,8 @@
 // Orquestador: estado de la app + conexión entre la UI y los datos.
 import { signInWithGoogle, signOutUser, watchAuth } from './auth.js';
 import {
-  createGasto, deleteGasto, exportGastos, importGastos, updateGasto, watchGastos, watchOldestDate,
+  createGasto, deleteGasto, exportGastos, importGastos, restoreGasto, updateGasto, watchGastos,
+  watchOldestDate,
 } from './db.js';
 import {
   availableYears, defaultComparedYears, normalizeImported, parseIsoDate, periodRange,
@@ -30,6 +31,9 @@ const state = {
   selectedYears: [], // años comparados encendidos (sin el visible); ídem
   comparedLines: new Map(), // año → { status: 'loading' | 'ok' | 'failed', totals }
   unsubscribeCompared: new Map(), // año → función para dejar de escucharlo
+  // ---- Lista ----
+  categoryFilter: null, // id de la categoría elegida en "Por categoría" (null = sin filtro)
+  lastDeleted: null, // último gasto borrado, mientras se puede deshacer (null = nada)
 };
 
 const render = () => ui.render(state);
@@ -48,6 +52,8 @@ watchAuth((user) => {
   state.oldestYear = null;
   state.user = user;
   state.shownPeriod = null; // al entrar, el primer periodo aparece sin animación
+  state.categoryFilter = null; // cada sesión empieza sin filtro
+  state.lastDeleted = null;
   ui.showScreen(user ? 'in' : 'out');
   if (!user) return;
   // El gasto más antiguo se escucha durante toda la sesión (una lectura): dice desde qué año
@@ -263,27 +269,74 @@ $('saveBtn').onclick = () => {
   goToPeriodOf(parseIsoDate(gasto.date)); // como el prototipo: salta al periodo del gasto
 };
 
-function confirmAndDelete(id) {
+/**
+ * Borra sin preguntar y ofrece "Deshacer" unos segundos. Se guarda una copia del gasto: un
+ * borrado nuevo la sustituye (solo se deshace el último) y se olvida al irse el aviso.
+ */
+function deleteNow(id) {
   const gasto = state.gastos.find((g) => g.id === id);
-  if (!gasto || !confirm(`¿Borrar «${gasto.concept}»?`)) return false;
+  if (!gasto) return;
+  state.lastDeleted = gasto;
   deleteGasto(state.user.uid, id).catch(reportError('No se pudo borrar el gasto'));
-  return true;
+  // Al caducar, olvida SOLO este gasto: si caduca porque se ha borrado otro, la copia ya es la
+  // del nuevo y no se toca.
+  ui.undoToast('Gasto borrado', undoDelete, () => {
+    if (state.lastDeleted === gasto) state.lastDeleted = null;
+  });
+}
+
+/** Vuelve a crear el último borrado. Lo olvida antes de nada: un segundo toque no hace nada. */
+function undoDelete() {
+  const gasto = state.lastDeleted;
+  if (!gasto) return;
+  state.lastDeleted = null;
+  restoreGasto(state.user.uid, gasto).catch(reportError('No se pudo recuperar el gasto'));
 }
 
 $('deleteBtn').onclick = () => {
-  if (confirmAndDelete(ui.editingGastoId())) ui.closeSheet();
+  deleteNow(ui.editingGastoId());
+  ui.closeSheet();
 };
 
 // Delegación: un único listener en la lista en vez de uno por fila.
 $('movs').onclick = (e) => {
   const del = e.target.closest('.del');
-  if (del) { confirmAndDelete(del.dataset.id); return; }
+  if (del) { deleteNow(del.dataset.id); return; }
   const row = e.target.closest('.mov');
   if (row) ui.openSheet(state.gastos.find((g) => g.id === row.dataset.id));
 };
 $('movs').onkeydown = (e) => {
+  // Solo con el foco en la fila: Enter sobre su × es borrar (lo hace el click), no editar.
   const row = e.target.closest('.mov');
-  if (row && e.key === 'Enter') ui.openSheet(state.gastos.find((g) => g.id === row.dataset.id));
+  if (row && e.target === row && e.key === 'Enter') {
+    ui.openSheet(state.gastos.find((g) => g.id === row.dataset.id));
+  }
+};
+
+// ---------- Filtro por categoría ----------
+
+// Un chip de "Por categoría" filtra la lista por su categoría; el mismo chip otra vez lo quita.
+// El filtro sigue al cambiar de periodo o de vista (no se toca en listenToPeriod).
+// render() rehace los chips con innerHTML: el botón enfocado desaparece y el foco caería a <body>
+// (el siguiente Tab volvería al principio de la página). Por eso, tras pintar, se devuelve el
+// foco al chip equivalente; si ya no existe, al título "Movimientos".
+const focusCategoryChip = (id) => {
+  ($('cats').querySelector(`button[data-cat="${id}"]`) ?? $('movsTitle')).focus();
+};
+
+$('cats').onclick = (e) => {
+  const chip = e.target.closest('button[data-cat]');
+  if (!chip) return;
+  const id = chip.dataset.cat;
+  state.categoryFilter = state.categoryFilter === id ? null : id;
+  render();
+  focusCategoryChip(id);
+};
+$('filterClear').onclick = () => {
+  const id = state.categoryFilter;
+  state.categoryFilter = null;
+  render(); // la ✕ se oculta con el foco dentro: también hay que llevarlo a otro sitio
+  focusCategoryChip(id);
 };
 
 // ---------- Menú: exportar / importar ----------

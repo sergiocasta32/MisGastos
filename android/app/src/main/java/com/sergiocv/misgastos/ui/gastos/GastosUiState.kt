@@ -1,6 +1,8 @@
 package com.sergiocv.misgastos.ui.gastos
 
+import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Comparison
+import com.sergiocv.misgastos.model.filterByCategory
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.GastoSummary
 import com.sergiocv.misgastos.model.Period
@@ -24,7 +26,12 @@ data class GastosUiState(
     val yearChart: YearChartState? = null,
     /** Hoja de añadir/editar abierta (null = cerrada). */
     val editing: EditorState? = null,
-)
+    /** Categoría elegida en "Por categoría" (null = sin filtro). Solo afecta a la lista. */
+    val categoryFilter: Category? = null,
+) {
+    /** Lo que muestra la lista de movimientos: [summary] filtrado por [categoryFilter]. */
+    val listItems: List<Gasto> get() = filterByCategory(summary.items, categoryFilter)
+}
 
 /**
  * Lo que pinta el gráfico anual.

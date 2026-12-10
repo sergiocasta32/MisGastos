@@ -15,6 +15,15 @@ const CATEGORY_BY_ID = new Map(CATEGORIES.map((c) => [c.id, c]));
 export const isCategory = (id) => CATEGORY_BY_ID.has(id);
 export const categoryById = (id) => CATEGORY_BY_ID.get(id) ?? CATEGORY_BY_ID.get('otros');
 
+/**
+ * Filtro de la lista de movimientos: sin `categoryId` (null) devuelve los mismos gastos; si no,
+ * solo los de esa categoría, en el mismo orden. Un id desconocido cuenta como "otros", como en
+ * sus chips. Igual que filterByCategory en Android.
+ */
+export const filterByCategory = (gastos, categoryId) => (categoryId
+  ? gastos.filter((g) => categoryById(g.category).id === categoryId)
+  : gastos);
+
 export const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',

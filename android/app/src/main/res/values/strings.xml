@@ -23,6 +23,11 @@
     <string name="gastos_loading">Cargando…</string>
     <string name="gastos_empty">No hay gastos en este periodo.\nPulsa + para añadir el primero.</string>
     <string name="row_not_synced">sin sincronizar</string>
+    <string name="gastos_deleted">Gasto borrado</string>
+    <string name="undo">Deshacer</string>
+    <string name="gastos_filter_only">Solo %1$s</string>
+    <string name="gastos_filter_clear">Quitar filtro</string>
+    <string name="gastos_empty_filtered">No hay gastos de %1$s en este periodo.</string>
 
     <!-- Hoja de añadir / editar -->
     <string name="sheet_new_title">Nuevo gasto</string>
@@ -34,13 +39,12 @@
     <string name="sheet_category_label">Categoría</string>
     <string name="sheet_save">Guardar gasto</string>
     <string name="sheet_delete">Borrar gasto</string>
-    <string name="sheet_delete_title">¿Borrar «%1$s»?</string>
-    <string name="sheet_delete_confirm">Borrar</string>
 
     <!-- Errores (los emiten los ViewModels como id de recurso) -->
     <string name="error_no_google_account">No hay ninguna cuenta de Google en el móvil</string>
     <string name="error_sign_in">No se pudo iniciar sesión</string>
     <string name="error_save_rejected">El servidor rechazó el gasto. No se ha guardado.</string>
     <string name="error_delete">No se pudo borrar el gasto</string>
+    <string name="error_restore">No se pudo recuperar el gasto</string>
     <string name="error_load">No se pudieron cargar los gastos</string>
 </resources>

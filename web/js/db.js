@@ -7,7 +7,7 @@
 // para avisar si el servidor rechaza la escritura.
 import {
   collection, db, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query,
-  serverTimestamp, setDoc, updateDoc, where, writeBatch,
+  serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
 } from './firebase.js';
 
 const gastosRef = (uid) => collection(db, 'users', uid, 'gastos');
@@ -64,6 +64,25 @@ export function updateGasto(uid, id, gasto) {
 
 export function deleteGasto(uid, id) {
   return deleteDoc(doc(gastosRef(uid), id));
+}
+
+/**
+ * Deshacer: vuelve a crear un gasto borrado con su MISMO id y su fecha de creación original,
+ * para que vuelva exactamente a su sitio en la lista (si no se conocía, la del servidor).
+ * `gasto` es uno de los de watchGastos. Para las reglas es un "create" normal.
+ */
+export function restoreGasto(uid, gasto) {
+  const {
+    id, concept, amountCents, category, date, createdMs,
+  } = gasto;
+  return setDoc(doc(gastosRef(uid), id), {
+    concept,
+    amountCents,
+    category,
+    date,
+    createdAt: createdMs > 0 ? Timestamp.fromMillis(createdMs) : serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
 }
 
 /** Todos los gastos del usuario, en el formato del modelo (sin timestamps). */

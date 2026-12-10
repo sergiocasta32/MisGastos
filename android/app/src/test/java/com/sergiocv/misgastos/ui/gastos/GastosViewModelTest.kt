@@ -70,8 +70,8 @@ class GastosViewModelTest {
     }
 
     /** Lista que va recogiendo los avisos del Snackbar. */
-    private fun TestScope.messagesOf(viewModel: GastosViewModel): List<Int> {
-        val messages = mutableListOf<Int>()
+    private fun TestScope.messagesOf(viewModel: GastosViewModel): List<GastosMessage> {
+        val messages = mutableListOf<GastosMessage>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.messages.toList(messages) }
         return messages
     }
@@ -223,7 +223,7 @@ class GastosViewModelTest {
 
         viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2026, 12, 10))
 
-        assertEquals(listOf(R.string.error_save_rejected), messages)
+        assertEquals(listOf(GastosMessage.Error(R.string.error_save_rejected)), messages)
     }
 
     @Test
@@ -237,7 +237,9 @@ class GastosViewModelTest {
 
         assertEquals(listOf("g1"), repository.deleted)
         assertNull(viewModel.uiState.value.editing)
-        assertEquals(listOf(R.string.error_delete), messages)
+        // Primero el aviso de "borrado" (se borra al momento); luego el rechazo del servidor.
+        // Primero el aviso de "borrado" (se borra al momento); luego, el rechazo del servidor.
+        assertEquals(listOf(GastosMessage.Deleted(pan), GastosMessage.Error(R.string.error_delete)), messages)
     }
 
     @Test
@@ -248,7 +250,7 @@ class GastosViewModelTest {
         val messages = messagesOf(viewModel)
 
         assertFalse(viewModel.uiState.value.loading)
-        assertEquals(listOf(R.string.error_load), messages)
+        assertEquals(listOf(GastosMessage.Error(R.string.error_load)), messages)
     }
 
     // ---------- Comparación con el periodo anterior ----------
@@ -487,5 +489,172 @@ class GastosViewModelTest {
 
         assertEquals(listOf(2025), viewModel.uiState.value.yearChart!!.availableYears)
         assertTrue(messages.isEmpty())
+    }
+
+    // ---------- Deshacer al borrar ----------
+
+    private val luz = pan.copy(id = "g2", concept = "Luz", amountCents = 6000, category = Category.CASA)
+
+    /** Posterior a pan: en la lista (más reciente primero) va delante. */
+    private val leche = pan.copy(id = "g3", concept = "Leche", amountCents = 120, date = pan.date.plusDays(1))
+
+    @Test
+    fun delete_announcesDeleted() = runTest {
+        val viewModel = viewModel()
+        val messages = messagesOf(viewModel)
+
+        viewModel.delete(pan)
+
+        assertEquals(listOf("g1"), repository.deleted)
+        assertEquals(listOf(GastosMessage.Deleted(pan)), messages)
+    }
+
+    @Test
+    fun undoDelete_restoresSameGasto() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.delete(pan)
+        viewModel.undoDelete()
+
+        assertEquals(listOf(pan), repository.restored)
+    }
+
+    @Test
+    fun undoDelete_onlyLastDeleted() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.delete(pan)
+        viewModel.delete(luz)
+        viewModel.undoDelete()
+
+        assertEquals(listOf(luz), repository.restored)
+    }
+
+    @Test
+    fun undoDelete_twice_restoresOnce() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.delete(pan)
+        viewModel.undoDelete()
+        viewModel.undoDelete()
+
+        assertEquals(listOf(pan), repository.restored)
+    }
+
+    @Test
+    fun undoDelete_withoutDelete_doesNothing() = runTest {
+        val viewModel = viewModel()
+        val messages = messagesOf(viewModel)
+
+        viewModel.undoDelete()
+
+        assertTrue(repository.restored.isEmpty())
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun undoDelete_afterChangingPeriod_restores() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.delete(pan)
+        viewModel.shiftPeriod(1)
+        viewModel.undoDelete()
+
+        assertEquals(listOf(pan), repository.restored)
+    }
+
+    @Test
+    fun undoDelete_rejected_showsError() = runTest {
+        val viewModel = viewModel()
+        val messages = messagesOf(viewModel)
+
+        viewModel.delete(pan)
+        repository.writeError = Exception("permission-denied")
+        viewModel.undoDelete()
+
+        assertEquals(
+            listOf(GastosMessage.Deleted(pan), GastosMessage.Error(R.string.error_restore)),
+            messages,
+        )
+    }
+
+    @Test
+    fun undoDelete_offline_doesNotWait() = runTest {
+        repository.hangWrites = true
+        val viewModel = viewModel()
+
+        viewModel.delete(pan)
+        viewModel.undoDelete()
+
+        assertEquals(listOf(pan), repository.restored)
+    }
+
+    // ---------- Filtro por categoría ----------
+
+    @Test
+    fun toggleCategory_filtersOnlyList() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
+
+        viewModel.toggleCategory(Category.COMIDA)
+
+        val state = viewModel.uiState.value
+        assertEquals(Category.COMIDA, state.categoryFilter)
+        assertEquals(listOf(leche, pan), state.listItems)
+        assertEquals(250L + 6000L + 120L, state.summary.totalCents)
+        assertEquals(2, state.summary.byCategory.size)
+    }
+
+    @Test
+    fun toggleSameCategory_clearsFilter() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
+
+        viewModel.toggleCategory(Category.COMIDA)
+        viewModel.toggleCategory(Category.COMIDA)
+
+        val state = viewModel.uiState.value
+        assertNull(state.categoryFilter)
+        assertEquals(3, state.listItems.size)
+    }
+
+    @Test
+    fun toggleOtherCategory_changesFilter() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
+
+        viewModel.toggleCategory(Category.COMIDA)
+        viewModel.toggleCategory(Category.CASA)
+
+        assertEquals(listOf(luz), viewModel.uiState.value.listItems)
+    }
+
+    @Test
+    fun clearCategoryFilter_showsAll() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
+
+        viewModel.toggleCategory(Category.CASA)
+        viewModel.clearCategoryFilter()
+
+        val state = viewModel.uiState.value
+        assertNull(state.categoryFilter)
+        assertEquals(3, state.listItems.size)
+    }
+
+    @Test
+    fun filter_keptWhenChangingPeriodAndMode() = runTest {
+        val viewModel = viewModel()
+        viewModel.toggleCategory(Category.COMIDA)
+
+        viewModel.shiftPeriod(1)
+        assertEquals(Category.COMIDA, viewModel.uiState.value.categoryFilter)
+        repository.resultsFor(month(2025, 4)).emit(listOf(pan, luz))
+        assertEquals(listOf(pan), viewModel.uiState.value.listItems)
+
+        viewModel.setMode(ViewMode.YEAR)
+        assertEquals(Category.COMIDA, viewModel.uiState.value.categoryFilter)
+        repository.resultsFor(year(2025)).emit(listOf(luz, leche))
+        assertEquals(listOf(leche), viewModel.uiState.value.listItems)
     }
 }
