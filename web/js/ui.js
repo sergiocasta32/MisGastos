@@ -1,6 +1,6 @@
 // Vista: pinta el estado y lee formularios. No sabe nada de Firebase.
 import {
-  CATEGORIES, MONTHS, categoryById, centsToInput, compareTotals, formatCents,
+  CATEGORIES, MONTHS, categoryById, centsToInput, compareTotals, filterByCategory, formatCents,
   monthAccessibilityLabel, parseEurosToCents, parseIsoDate, periodRange, shiftDate, todayIso,
   yearSeries,
 } from './model.js';
@@ -24,7 +24,7 @@ const sumCents = (gastos) => gastos.reduce((sum, g) => sum + g.amountCents, 0);
 
 export function render(state) {
   const {
-    view, cur, gastos, loading, loadFailed, previousGastos,
+    view, cur, gastos, loading, loadFailed, previousGastos, categoryFilter,
   } = state;
   $('periodLabel').textContent = view === 'month'
     ? `${MONTHS[cur.getMonth()]} ${cur.getFullYear()}`
@@ -53,8 +53,12 @@ export function render(state) {
     ? compareTotals(total, sumCents(previousGastos), view, shiftDate(view, cur, -1))
     : null, key);
   renderYearChart(state);
-  renderCategories(items, total, key);
-  renderList(items, loading, key);
+  renderCategories(items, total, key, categoryFilter);
+  // La lista va filtrada; el total, la comparación, el gráfico y la barra usan el periodo entero.
+  const filterName = categoryFilter ? categoryById(categoryFilter).name : null;
+  renderFilterLine(filterName);
+  // El filtro forma parte de la clave de la lista: ponerlo o quitarlo no anima filas como nuevas.
+  renderList(filterByCategory(items, categoryFilter), loading, `${key}:${categoryFilter ?? ''}`, filterName);
 }
 
 const ENTER_CLASSES = ['enter-forward', 'enter-backward', 'enter-fade'];
@@ -203,8 +207,9 @@ let lastCatsKey = null;
  * suave (transición CSS) en vez de saltar de posición. Para que haya transición, la barra se
  * crea una vez por periodo (con sus anchos finales: la primera carga no se anima) y luego solo
  * se actualizan los anchos. Los chips se repintan siempre, sin animación.
+ * Los chips son botones: filtran la lista por su categoría; el de `filter` sale marcado.
  */
-function renderCategories(items, total, key) {
+function renderCategories(items, total, key, filter) {
   const cats = $('cats');
   const byCat = new Map();
   items.forEach((g) => {
@@ -236,8 +241,15 @@ function renderCategories(items, total, key) {
   const ordered = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
   cats.querySelector('.chips').innerHTML = ordered.map(([id, cents]) => {
     const c = categoryById(id);
-    return `<span class="chip" style="--cat:${c.color}"><span class="ci" aria-hidden="true">${c.icon}</span>${c.name} <b>${formatCents(cents)}</b></span>`;
+    return `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${id === filter}" style="--cat:${c.color}"><span class="ci" aria-hidden="true">${c.icon}</span>${c.name} <b>${formatCents(cents)}</b></button>`;
   }).join('');
+}
+
+/** "Solo Comida ✕" junto a "Movimientos" mientras hay filtro: la lista corta nunca engaña. */
+function renderFilterLine(filterName) {
+  const line = $('filterLine');
+  line.hidden = !filterName;
+  if (filterName) $('filterName').textContent = `Solo ${filterName}`;
 }
 
 /**
@@ -247,7 +259,7 @@ function renderCategories(items, total, key) {
  */
 let lastList = { key: null, loaded: false, ids: new Set() };
 
-function renderList(items, loading, key) {
+function renderList(items, loading, key, filterName) {
   const list = $('movs');
   const canAnimate = lastList.key === key && lastList.loaded;
   const previousIds = lastList.ids; // se guarda antes de sustituir lastList
@@ -255,9 +267,9 @@ function renderList(items, loading, key) {
   lastList = { key, loaded: !loading, ids: new Set(items.map((g) => g.id)) };
 
   if (!items.length) {
-    list.innerHTML = loading
-      ? '<div class="empty">Cargando…</div>'
-      : '<div class="empty">No hay gastos en este periodo.<br>Pulsa + para añadir el primero.</div>';
+    if (loading) list.innerHTML = '<div class="empty">Cargando…</div>';
+    else if (filterName) list.innerHTML = `<div class="empty">No hay gastos de ${filterName} en este periodo.</div>`;
+    else list.innerHTML = '<div class="empty">No hay gastos en este periodo.<br>Pulsa + para añadir el primero.</div>';
     return;
   }
   list.innerHTML = items.map((g) => {
@@ -371,9 +383,40 @@ export function flashButton(id, text, ms = 1400) {
 
 let toastTimer;
 export function toast(message) {
+  hideUndoToast(); // los dos avisos van en el mismo sitio: nunca uno encima del otro
   const el = $('toast');
   el.textContent = message;
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+const UNDO_MS = 5000;
+let undoTimer;
+let undoExpired = null; // qué hacer cuando el aviso se va sin que se pulse Deshacer
+
+/**
+ * Aviso con acción ("Gasto borrado · Deshacer") encima del botón +. Uno nuevo sustituye al
+ * anterior. `onUndo` al pulsar Deshacer; `onExpire` si se va solo (por tiempo o por otro aviso).
+ */
+export function undoToast(message, onUndo, onExpire) {
+  hideUndoToast();
+  $('toast').classList.remove('show');
+  $('undoText').textContent = message;
+  $('undoBtn').onclick = () => {
+    undoExpired = null; // se ha usado: no "caduca"
+    hideUndoToast();
+    onUndo();
+  };
+  undoExpired = onExpire;
+  $('undoToast').classList.add('show');
+  undoTimer = setTimeout(hideUndoToast, UNDO_MS);
+}
+
+function hideUndoToast() {
+  clearTimeout(undoTimer);
+  $('undoToast').classList.remove('show');
+  const expired = undoExpired;
+  undoExpired = null;
+  expired?.();
 }

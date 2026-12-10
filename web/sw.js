@@ -3,7 +3,7 @@
 // y las peticiones a Firebase/Google (firestore, auth, googleapis) nunca se cachean.
 //
 // Al cambiar cualquier fichero del shell, sube CACHE_VERSION para forzar la actualización.
-const CACHE_VERSION = 'misgastos-v5';
+const CACHE_VERSION = 'misgastos-v6';
 const SDK_URL = 'https://www.gstatic.com/firebasejs/13.4.0/'; // misma versión que js/firebase.js
 
 const APP_SHELL = [

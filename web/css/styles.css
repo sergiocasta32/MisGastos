@@ -159,13 +159,23 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 /* Chips: fondo con un poco del color de la categoría (--cat, en línea) mezclado con la tarjeta;
    texto en el color normal, así el contraste no depende de la categoría. */
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 10px 3px 3px;font-size:.82rem;font-weight:500;color:var(--fg);background:color-mix(in srgb,var(--cat) var(--chip-tint),var(--surface))}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 10px 3px 3px;font-family:var(--font);font-size:.82rem;font-weight:500;color:var(--fg);background:color-mix(in srgb,var(--cat) var(--chip-tint),var(--surface));border:1.5px solid transparent;cursor:pointer}
+/* Chip del filtro activo: borde del color de su categoría (como en Android). */
+.chip[aria-pressed="true"]{border-color:var(--cat)}
+.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .chip .ci{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--cat);font-size:.65rem}
 .chip b{font-weight:600;font-variant-numeric:tabular-nums}
 
 /* lista movimientos */
 .list{margin-top:18px}
 .list h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin:0 0 8px}
+/* "MOVIMIENTOS" a la izquierda y, con filtro, "Solo Comida ✕" a la derecha. */
+.list-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.filter-line{display:flex;align-items:center;gap:4px;font-size:.85rem;font-weight:600}
+.filter-line[hidden]{display:none}
+.filter-clear{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.95rem;padding:2px 6px;border-radius:6px}
+.filter-clear:hover{color:var(--fg)}
+.filter-clear:focus-visible{outline:2px solid var(--accent)}
 /* Cada movimiento, una tarjeta con sombra suave y el icono en un cuadrado del color de su categoría. */
 .mov{display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:14px;padding:10px 12px;margin-bottom:6px;box-shadow:var(--shadow-card);cursor:pointer}
 .mov:hover{background:var(--surface-2)}
@@ -236,6 +246,11 @@ body:not([data-auth="out"]) .login{display:none}
 /* avisos */
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(90vw,480px);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.88rem;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
 .toast.show{opacity:1}
+/* Aviso con acción (Deshacer): se puede pulsar, y oculto no recibe el foco (visibility). */
+.undo-toast{display:flex;align-items:center;gap:14px;visibility:hidden;transition:opacity .2s,visibility .2s}
+.undo-toast.show{pointer-events:auto;visibility:visible}
+.undo-toast button{background:none;border:none;color:inherit;text-decoration:underline;text-underline-offset:3px;font-family:var(--font);font-weight:700;font-size:.88rem;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;padding:4px 2px}
+.undo-toast button:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}
 
 /* "Reducir movimiento" del sistema: todo instantáneo. Duración casi 0 y no "none" a propósito:
    así las animaciones siguen terminando y animationend llega (las hojas se cierran bien). */

@@ -82,7 +82,14 @@
       </div>
 
       <section class="list">
-        <h2>Movimientos</h2>
+        <div class="list-head">
+          <h2>Movimientos</h2>
+          <!-- Solo con filtro: recuerda que la lista va filtrada y permite quitarlo. -->
+          <div class="filter-line" id="filterLine" hidden>
+            <span id="filterName"></span>
+            <button type="button" class="filter-clear" id="filterClear" aria-label="Quitar filtro">✕</button>
+          </div>
+        </div>
         <div id="movs"></div>
       </section>
     </div>
@@ -147,6 +154,10 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="toast undo-toast" id="undoToast" role="status" aria-live="polite">
+  <span id="undoText"></span>
+  <button type="button" id="undoBtn">Deshacer</button>
+</div>
 
 </body>
 </html>
