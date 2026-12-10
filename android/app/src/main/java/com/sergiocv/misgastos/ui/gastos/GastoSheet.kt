@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -63,7 +62,6 @@ fun GastoSheet(
     var date by rememberSaveable { mutableStateOf(gasto?.date ?: LocalDate.now()) }
     var amountError by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -139,7 +137,8 @@ fun GastoSheet(
 
             if (gasto != null) {
                 TextButton(
-                    onClick = { confirmDelete = true },
+                    // Sin confirmación: se borra al momento y la pantalla ofrece "Deshacer".
+                    onClick = { onDelete(gasto) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(stringResource(R.string.sheet_delete), color = MaterialTheme.colorScheme.error)
@@ -167,25 +166,5 @@ fun GastoSheet(
         ) {
             DatePicker(state = pickerState)
         }
-    }
-
-    if (confirmDelete && gasto != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.sheet_delete_title, gasto.concept)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        onDelete(gasto)
-                    },
-                ) {
-                    Text(stringResource(R.string.sheet_delete_confirm), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
     }
 }

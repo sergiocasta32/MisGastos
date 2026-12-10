@@ -11,7 +11,7 @@ import com.sergiocv.misgastos.model.Gasto
 sealed interface GastosMessage {
 
     /** Un error: solo texto (id de strings.xml; el ViewModel no tiene Context para leerlo). */
-    data class Error(@StringRes val textRes: Int) : GastosMessage
+    data class Error(@param:StringRes val textRes: Int) : GastosMessage
 
     /** Se acaba de borrar [gasto]: aviso "Gasto borrado" con la acción Deshacer. */
     data class Deleted(val gasto: Gasto) : GastosMessage

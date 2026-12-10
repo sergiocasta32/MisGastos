@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -44,11 +47,15 @@ private const val SHARE_ANIM_MS = 250
  * "Por categoría" del rediseño B: una barra repartida por colores (qué parte del total se lleva
  * cada categoría) y debajo un chip por categoría con icono, nombre e importe (de mayor a menor).
  * [animate] = false en la primera carga del periodo: entonces nada se anima.
+ * Tocar un chip filtra la lista de movimientos por esa categoría ([onToggle]); [selected] es la
+ * categoría del filtro (null = sin filtro), que sale marcada.
  */
 @Composable
 fun CategorySummary(
     byCategory: List<CategoryTotal>,
     animate: Boolean,
+    selected: Category?,
+    onToggle: (Category) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -60,7 +67,13 @@ fun CategorySummary(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            byCategory.forEach { CategoryChip(it) }
+            byCategory.forEach { item ->
+                CategoryChip(
+                    item = item,
+                    selected = item.category == selected,
+                    onClick = { onToggle(item.category) },
+                )
+            }
         }
     }
 }
@@ -111,13 +124,20 @@ private fun ShareBar(byCategory: List<CategoryTotal>, animate: Boolean) {
     }
 }
 
-/** Chip: círculo del color de la categoría con su icono, nombre e importe. */
+/**
+ * Chip: círculo del color de la categoría con su icono, nombre e importe. Pulsable: filtra la
+ * lista. Marcado ([selected]) lleva un borde del color de la categoría.
+ */
 @Composable
-private fun CategoryChip(item: CategoryTotal) {
+private fun CategoryChip(item: CategoryTotal, selected: Boolean, onClick: () -> Unit) {
     val color = Color(item.category.colorArgb)
     Row(
         modifier = Modifier
-            .background(color.copy(alpha = misGastosColors().chipTintAlpha), CircleShape)
+            .clip(CircleShape)
+            .background(color.copy(alpha = misGastosColors().chipTintAlpha))
+            .then(if (selected) Modifier.border(1.5.dp, color, CircleShape) else Modifier)
+            // selectable: TalkBack lo anuncia como "seleccionado" cuando es el filtro.
+            .selectable(selected = selected, role = Role.Button, onClick = onClick)
             .padding(start = 3.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -156,6 +176,8 @@ private fun CategorySummaryPreview() {
                 CategoryTotal(Category.OCIO, 12019, 11),
             ),
             animate = false,
+            selected = Category.COMIDA,
+            onToggle = {},
             modifier = Modifier.padding(16.dp),
         )
     }

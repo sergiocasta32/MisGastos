@@ -28,8 +28,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,11 +58,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sergiocv.misgastos.R
+import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.ViewMode
 import com.sergiocv.misgastos.ui.theme.fullBrush
 import com.sergiocv.misgastos.ui.theme.headerBrush
 import com.sergiocv.misgastos.ui.theme.misGastosColors
+import kotlinx.coroutines.launch
 
 /** Conecta la pantalla principal con su ViewModel (estado + avisos del Snackbar). */
 @Composable
@@ -76,11 +80,24 @@ fun GastosRoute(
     val resources = LocalResources.current
 
     // Recoge los avisos mientras la pantalla está visible; cada uno se muestra una sola vez.
+    // showSnackbar() suspende hasta que el aviso se va: cada uno va en su propio launch para que
+    // uno nuevo no espere en cola al anterior, sino que lo sustituya (dismiss).
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
-            when (message) {
-                is GastosMessage.Error -> snackbarHostState.showSnackbar(resources.getString(message.textRes))
-                is GastosMessage.Deleted -> Unit // Tarea 3: aviso "Gasto borrado" con Deshacer.
+            launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                when (message) {
+                    is GastosMessage.Error ->
+                        snackbarHostState.showSnackbar(resources.getString(message.textRes))
+                    is GastosMessage.Deleted -> {
+                        val result = snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.gastos_deleted),
+                            actionLabel = resources.getString(R.string.undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
+                    }
+                }
             }
         }
     }
@@ -93,6 +110,8 @@ fun GastosRoute(
         onShift = viewModel::shiftPeriod,
         onMonthClick = viewModel::openMonth,
         onToggleYear = viewModel::toggleYear,
+        onToggleCategory = viewModel::toggleCategory,
+        onClearFilter = viewModel::clearCategoryFilter,
         onAdd = viewModel::openNew,
         onEdit = viewModel::openEdit,
         onToggleTheme = onToggleTheme,
@@ -119,6 +138,8 @@ fun GastosScreen(
     onShift: (Int) -> Unit,
     onMonthClick: (Int) -> Unit,
     onToggleYear: (Int) -> Unit,
+    onToggleCategory: (Category) -> Unit,
+    onClearFilter: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (Gasto) -> Unit,
     onToggleTheme: () -> Unit,
@@ -218,6 +239,8 @@ fun GastosScreen(
                     state = periodState,
                     onMonthClick = onMonthClick,
                     onToggleYear = onToggleYear,
+                    onToggleCategory = onToggleCategory,
+                    onClearFilter = onClearFilter,
                     onEdit = onEdit,
                 )
             }
