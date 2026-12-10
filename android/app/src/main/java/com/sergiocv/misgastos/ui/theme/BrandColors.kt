@@ -26,6 +26,10 @@ data class MisGastosColors(
     val compareLine1: Color,
     /** Línea del 2.º año comparado del gráfico anual (azul, de puntos). */
     val compareLine2: Color,
+    /** Barra del presupuesto: por debajo del 80 %, del 80 al 100 % y pasado (sobre el bloque verde). */
+    val budgetNormal: Color = BudgetNormal,
+    val budgetWarning: Color = BudgetWarning,
+    val budgetOver: Color = BudgetOver,
 )
 
 private val LightBrand = MisGastosColors(

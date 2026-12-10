@@ -52,3 +52,10 @@ val CompareLine1Light = Color(0xFFA87D1C)
 val CompareLine2Light = Color(0xFF3A6EA0)
 val CompareLine1Dark = Color(0xFFD4A73A)
 val CompareLine2Dark = Color(0xFF6F9FD0)
+
+// Barra del presupuesto (normal, aviso ≥ 80 %, pasado), dentro del bloque verde del total en los dos
+// temas. Tonos claros para que destaquen sobre el carril oscuro y sobre el degradado: contraste
+// ≥ 3:1 en el peor caso (#38806A): menta 3,76, ámbar 3,49 y rojo claro 3,36; sobre el carril, ≥ 5,2.
+val BudgetNormal = Color(0xFFB8F2DC)
+val BudgetWarning = Color(0xFFFFDA7A)
+val BudgetOver = Color(0xFFFFCFC7)

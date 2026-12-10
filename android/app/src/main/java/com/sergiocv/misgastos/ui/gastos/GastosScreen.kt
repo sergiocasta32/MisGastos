@@ -114,6 +114,7 @@ fun GastosRoute(
         onClearFilter = viewModel::clearCategoryFilter,
         onAdd = viewModel::openNew,
         onEdit = viewModel::openEdit,
+        onBudgetClick = viewModel::openBudget,
         onToggleTheme = onToggleTheme,
         onSignOut = onSignOut,
     )
@@ -124,6 +125,15 @@ fun GastosRoute(
             onSave = viewModel::save,
             onDelete = viewModel::delete,
             onDismiss = viewModel::closeEditor,
+        )
+    }
+
+    state.budgetEditor?.let { editor ->
+        BudgetSheet(
+            editor = editor,
+            onSave = viewModel::saveBudget,
+            onClear = viewModel::clearBudget,
+            onDismiss = viewModel::closeBudget,
         )
     }
 }
@@ -142,6 +152,7 @@ fun GastosScreen(
     onClearFilter: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (Gasto) -> Unit,
+    onBudgetClick: () -> Unit,
     onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -242,6 +253,7 @@ fun GastosScreen(
                     onToggleCategory = onToggleCategory,
                     onClearFilter = onClearFilter,
                     onEdit = onEdit,
+                    onBudgetClick = onBudgetClick,
                 )
             }
         }

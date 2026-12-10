@@ -40,6 +40,15 @@
     <string name="sheet_save">Guardar gasto</string>
     <string name="sheet_delete">Borrar gasto</string>
 
+    <!-- Presupuesto mensual (bloque bajo el total y su hoja; el importe usa sheet_amount_*) -->
+    <string name="budget_remaining">Te quedan %1$s de %2$s</string>
+    <string name="budget_over">Te has pasado %1$s de %2$s</string>
+    <string name="budget_per_day">≈ %1$s al día hasta fin de mes</string>
+    <string name="budget_set_link">Fijar presupuesto mensual</string>
+    <string name="budget_sheet_title">Presupuesto mensual</string>
+    <string name="budget_save">Guardar</string>
+    <string name="budget_clear">Quitar presupuesto</string>
+
     <!-- Errores (los emiten los ViewModels como id de recurso) -->
     <string name="error_no_google_account">No hay ninguna cuenta de Google en el móvil</string>
     <string name="error_sign_in">No se pudo iniciar sesión</string>

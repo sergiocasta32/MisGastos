@@ -50,6 +50,7 @@ fun PeriodContent(
     onToggleCategory: (Category) -> Unit,
     onClearFilter: () -> Unit,
     onEdit: (Gasto) -> Unit,
+    onBudgetClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val summary = state.summary
@@ -78,6 +79,8 @@ fun PeriodContent(
                 totalCents = summary.totalCents,
                 countLabel = summary.countLabel,
                 comparison = state.comparison,
+                budget = state.budget,
+                onBudgetClick = onBudgetClick,
             )
         }
         if (hasCard) {

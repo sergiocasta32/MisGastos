@@ -32,8 +32,8 @@ val FloatingCardOverlap = 34.dp
 /**
  * Bloque del total del rediseño B: continúa el degradado de la cabecera fija (empieza en su tono
  * intermedio, ver totalBrush) a todo el ancho y acaba con las esquinas de abajo redondeadas.
- * Contiene "TOTAL · DICIEMBRE", el importe, el nº de movimientos y, si hay [comparison], la
- * píldora. Abajo deja SIEMPRE el hueco donde monta la tarjeta flotante: si dependiera de si hay
+ * Contiene "TOTAL · DICIEMBRE", el importe, el nº de movimientos, si hay [comparison], la
+ * píldora y, en la vista Mensual, el bloque del presupuesto ([budget]). Abajo deja SIEMPRE el hueco donde monta la tarjeta flotante: si dependiera de si hay
  * tarjeta, el bloque cambiaría de alto al llegar los datos y la pantalla daría un salto.
  */
 @Composable
@@ -43,6 +43,8 @@ fun TotalCard(
     countLabel: String,
     comparison: Comparison?,
     modifier: Modifier = Modifier,
+    budget: BudgetUiState = BudgetUiState.Hidden,
+    onBudgetClick: () -> Unit = {},
 ) {
     // Blanco fijo, no onPrimary: en tema oscuro onPrimary es verde muy oscuro y sobre el
     // degradado oscuro no se leería. Blanco sobre el degradado: ≥ 4,5:1 (ver Color.kt).
@@ -88,6 +90,19 @@ fun TotalCard(
             label = "comparison",
         ) { shown ->
             if (shown != null) ComparisonPill(shown, Modifier.padding(top = 10.dp))
+        }
+        // El presupuesto también llega por su cuenta: la misma animación que la píldora. La clave
+        // es el TIPO (oculto, enlace o bloque): si solo cambian los importes, no hay transición.
+        AnimatedContent(
+            targetState = budget,
+            contentKey = { it::class },
+            transitionSpec = {
+                fadeIn(tween(PILL_ENTER_MS)) togetherWith fadeOut(tween(PILL_EXIT_MS)) using
+                    SizeTransform { _, _ -> tween(PILL_ENTER_MS) }
+            },
+            label = "budget",
+        ) { shown ->
+            BudgetSummary(shown, onBudgetClick, Modifier.padding(top = 6.dp))
         }
     }
 }
