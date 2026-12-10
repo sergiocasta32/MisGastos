@@ -1,5 +1,6 @@
 package com.sergiocv.misgastos
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -20,8 +23,16 @@ import com.sergiocv.misgastos.ui.theme.MisGastosTheme
 import com.sergiocv.misgastos.ui.theme.ThemeViewModel
 
 class MainActivity : ComponentActivity() {
+
+    /**
+     * Hay que abrir "Nuevo gasto" (atajo del icono o "+" del widget). Estado de Compose: al cambiar,
+     * la pantalla se entera. La pantalla lo pone a false al atenderlo: así se atiende una sola vez.
+     */
+    private var addGastoPending by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        addGastoPending = isAddGastoRequest(intent.action, intent.flags, restoring = savedInstanceState != null)
         enableEdgeToEdge()
         setContent {
             val themeViewModel: ThemeViewModel = viewModel(factory = ThemeViewModel.Factory)
@@ -43,10 +54,23 @@ class MainActivity : ComponentActivity() {
 
             MisGastosTheme(darkTheme = darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    MisGastosApp(onToggleTheme = { themeViewModel.toggle(systemDark) })
+                    MisGastosApp(
+                        onToggleTheme = { themeViewModel.toggle(systemDark) },
+                        addGastoPending = addGastoPending,
+                        onAddGastoHandled = { addGastoPending = false },
+                    )
                 }
             }
         }
+    }
+
+    /**
+     * Con la app ya abierta (launchMode singleTop en el manifest), el "+" del widget llega aquí en
+     * vez de crear otra pantalla encima.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (isAddGastoRequest(intent.action, intent.flags, restoring = false)) addGastoPending = true
     }
 
     private companion object {

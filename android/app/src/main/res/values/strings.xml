@@ -40,6 +40,9 @@
     <string name="sheet_save">Guardar gasto</string>
     <string name="sheet_delete">Borrar gasto</string>
 
+    <!-- Atajo del icono y "+" del widget -->
+    <string name="shortcut_add_gasto">Añadir gasto</string>
+
     <!-- Presupuesto mensual (bloque bajo el total y su hoja; el importe usa sheet_amount_*) -->
     <string name="budget_remaining">Te quedan %1$s de %2$s</string>
     <string name="budget_over">Te has pasado %1$s de %2$s</string>

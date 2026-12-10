@@ -866,6 +866,49 @@ class GastosViewModelTest {
         assertEquals(BudgetEditorState(currentCents = 80000), viewModel.uiState.value.budgetEditor)
     }
 
+    // ---- "Nuevo gasto" desde el atajo del icono o el "+" del widget ----
+
+    @Test
+    fun openNewFromShortcut_opensNewSheet() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.openNewFromShortcut()
+
+        assertEquals(EditorState(gasto = null), viewModel.uiState.value.editing)
+    }
+
+    @Test
+    fun openNewFromShortcut_keepsOpenExpenseSheet() = runTest {
+        // Nunca se pierde lo que se está escribiendo.
+        val viewModel = viewModel()
+        viewModel.openEdit(pan)
+
+        viewModel.openNewFromShortcut()
+
+        assertEquals(EditorState(pan), viewModel.uiState.value.editing)
+    }
+
+    @Test
+    fun openNewFromShortcut_replacesBudgetSheet() = runTest {
+        val viewModel = viewModel()
+        viewModel.openBudget()
+
+        viewModel.openNewFromShortcut()
+
+        assertNull(viewModel.uiState.value.budgetEditor)
+        assertEquals(EditorState(gasto = null), viewModel.uiState.value.editing)
+    }
+
+    @Test
+    fun openNewFromShortcut_keepsPeriod() = runTest {
+        val viewModel = viewModel()
+        viewModel.shiftPeriod(-1)
+
+        viewModel.openNewFromShortcut()
+
+        assertEquals(month(2025, 2), viewModel.uiState.value.period)
+    }
+
     @Test
     fun closeBudget_closesSheet() = runTest {
         val viewModel = viewModel()

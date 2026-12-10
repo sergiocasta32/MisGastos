@@ -14,13 +14,20 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MisGastos">
 
+        <!-- singleTop: con la app abierta, el "+" del widget llega a onNewIntent en vez de abrir
+             otra pantalla encima. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Atajo "Añadir gasto" al mantener pulsado el icono. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
     </application>
 

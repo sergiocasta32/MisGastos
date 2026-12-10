@@ -178,6 +178,17 @@ class GastosViewModel(
         editor.value = EditorState(gasto = null)
     }
 
+    /**
+     * "Nuevo gasto" pedido desde fuera (atajo del icono o "+" del widget). Si ya hay una hoja de
+     * gasto abierta no hace nada: nunca se pierde lo que se está escribiendo. La del presupuesto
+     * sí se cambia por la de gasto. El periodo visible no cambia.
+     */
+    fun openNewFromShortcut() {
+        if (editor.value != null) return
+        budgetEditor.value = null
+        editor.value = EditorState(gasto = null)
+    }
+
     fun openEdit(gasto: Gasto) {
         editor.value = EditorState(gasto)
     }

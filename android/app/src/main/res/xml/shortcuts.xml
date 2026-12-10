@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Atajos estáticos del icono de la app. La acción es ACTION_ADD_GASTO (AddGastoRequest.kt). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutId="add_gasto"
+        android:shortcutShortLabel="@string/shortcut_add_gasto">
+        <intent
+            android:action="com.sergiocv.misgastos.action.ADD_GASTO"
+            android:targetClass="com.sergiocv.misgastos.MainActivity"
+            android:targetPackage="com.sergiocv.misgastos" />
+    </shortcut>
+</shortcuts>

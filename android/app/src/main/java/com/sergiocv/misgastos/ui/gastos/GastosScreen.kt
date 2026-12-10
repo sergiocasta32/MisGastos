@@ -72,9 +72,19 @@ fun GastosRoute(
     email: String,
     onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
+    addGastoPending: Boolean,
+    onAddGastoHandled: () -> Unit,
     viewModel: GastosViewModel = viewModel(factory = GastosViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // "Nuevo gasto" pedido desde el atajo o el widget: se abre y se marca como atendido, una vez.
+    LaunchedEffect(addGastoPending) {
+        if (addGastoPending) {
+            viewModel.openNewFromShortcut()
+            onAddGastoHandled()
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     // Los avisos llegan como id de texto; se traducen aquí (dentro de la corrutina no hay stringResource).
     val resources = LocalResources.current
