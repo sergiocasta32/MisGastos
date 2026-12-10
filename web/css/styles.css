@@ -125,7 +125,8 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .budget-bar i{display:block;height:100%;border-radius:99px;background:var(--budget-normal);transition:width .4s ease-out}
 .budget-bar.warning i{background:var(--budget-warning)}
 .budget-bar.over i{background:var(--budget-over)}
-.budget-day{font-size:.8rem;color:rgba(255,255,255,.9);font-variant-numeric:tabular-nums}
+/* Blanco puro: al 90 % daba 4,14:1 abajo del degradado claro (< 4,5); así, 4,70. */
+.budget-day{font-size:.8rem;color:#fff;font-variant-numeric:tabular-nums}
 
 /* Tarjeta que flota sobre el borde de abajo del bloque del total (sube 34 px). position:relative
    para que quede por encima de la franja. Sin nada dentro (Mensual sin gastos), no se pinta. */

@@ -89,7 +89,8 @@ private fun BudgetStatusBlock(status: BudgetStatus, onClick: () -> Unit, modifie
             Text(
                 stringResource(R.string.budget_per_day, formatCents(perDay)),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.9f),
+                // Blanco puro: al 90 % daba 4,14:1 abajo del degradado claro (< 4,5); así, 4,70.
+                color = Color.White,
             )
         }
     }
