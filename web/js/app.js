@@ -317,15 +317,26 @@ $('movs').onkeydown = (e) => {
 
 // Un chip de "Por categoría" filtra la lista por su categoría; el mismo chip otra vez lo quita.
 // El filtro sigue al cambiar de periodo o de vista (no se toca en listenToPeriod).
+// render() rehace los chips con innerHTML: el botón enfocado desaparece y el foco caería a <body>
+// (el siguiente Tab volvería al principio de la página). Por eso, tras pintar, se devuelve el
+// foco al chip equivalente; si ya no existe, al título "Movimientos".
+const focusCategoryChip = (id) => {
+  ($('cats').querySelector(`button[data-cat="${id}"]`) ?? $('movsTitle')).focus();
+};
+
 $('cats').onclick = (e) => {
   const chip = e.target.closest('button[data-cat]');
   if (!chip) return;
-  state.categoryFilter = state.categoryFilter === chip.dataset.cat ? null : chip.dataset.cat;
+  const id = chip.dataset.cat;
+  state.categoryFilter = state.categoryFilter === id ? null : id;
   render();
+  focusCategoryChip(id);
 };
 $('filterClear').onclick = () => {
+  const id = state.categoryFilter;
   state.categoryFilter = null;
-  render();
+  render(); // la ✕ se oculta con el foco dentro: también hay que llevarlo a otro sitio
+  focusCategoryChip(id);
 };
 
 // ---------- Menú: exportar / importar ----------
