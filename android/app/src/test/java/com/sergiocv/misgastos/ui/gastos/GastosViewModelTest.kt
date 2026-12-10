@@ -47,6 +47,8 @@ class GastosViewModelTest {
 
     private val budgets = FakeBudgetRepository()
 
+    private val widgets = FakeWidgetUpdater()
+
     private val pan = Gasto(
         id = "g1",
         concept = "Pan",
@@ -66,7 +68,7 @@ class GastosViewModelTest {
      * no se escucha el repositorio. backgroundScope se cancela solo al acabar el test.
      */
     private fun TestScope.viewModel(session: FakeUserSession = FakeUserSession()): GastosViewModel {
-        val viewModel = GastosViewModel(repository, budgets, session, clock)
+        val viewModel = GastosViewModel(repository, budgets, session, widgets, clock)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
@@ -864,6 +866,69 @@ class GastosViewModelTest {
         viewModel.openBudget()
 
         assertEquals(BudgetEditorState(currentCents = 80000), viewModel.uiState.value.budgetEditor)
+    }
+
+    // ---- Widget: cada escritura de un gasto pide actualizarlo ----
+
+    @Test
+    fun save_new_requestsWidgetUpdate() = runTest {
+        val viewModel = viewModel()
+        viewModel.openNew()
+
+        viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2025, 3, 10))
+
+        assertEquals(1, widgets.requests)
+    }
+
+    @Test
+    fun save_edit_requestsWidgetUpdate() = runTest {
+        val viewModel = viewModel()
+        viewModel.openEdit(pan)
+
+        viewModel.save("Pan integral", "3", Category.COMIDA, pan.date)
+
+        assertEquals(1, widgets.requests)
+    }
+
+    @Test
+    fun save_invalid_noWidgetUpdate() = runTest {
+        val viewModel = viewModel()
+        viewModel.openNew()
+
+        viewModel.save("Pan", "abc", Category.COMIDA, LocalDate.of(2025, 3, 10))
+
+        assertEquals(0, widgets.requests)
+    }
+
+    @Test
+    fun delete_requestsWidgetUpdate() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.delete(pan)
+
+        assertEquals(1, widgets.requests)
+    }
+
+    @Test
+    fun undoDelete_requestsWidgetUpdate() = runTest {
+        val viewModel = viewModel()
+        viewModel.delete(pan)
+
+        viewModel.undoDelete()
+
+        assertEquals(2, widgets.requests) // Borrar + deshacer.
+    }
+
+    @Test
+    fun save_offline_stillRequestsWidgetUpdate() = runTest {
+        // Sin conexión el servidor no contesta, pero la caché ya tiene el gasto: el widget lo ve.
+        repository.hangWrites = true
+        val viewModel = viewModel()
+        viewModel.openNew()
+
+        viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2025, 3, 10))
+
+        assertEquals(1, widgets.requests)
     }
 
     // ---- "Nuevo gasto" desde el atajo del icono o el "+" del widget ----

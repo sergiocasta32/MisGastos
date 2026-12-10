@@ -13,6 +13,7 @@ import com.sergiocv.misgastos.data.FirestoreGastosRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.ThemeRepository
 import com.sergiocv.misgastos.data.settingsDataStore
+import com.sergiocv.misgastos.widget.WidgetUpdater
 
 /**
  * Inyección de dependencias manual: el único sitio que crea los objetos "caros"
@@ -37,4 +38,7 @@ class AppContainer(context: Context) {
     val budgetRepository: BudgetRepository = FirestoreBudgetRepository(firestore)
 
     val themeRepository = ThemeRepository(context.settingsDataStore)
+
+    // Provisional: no hace nada hasta que exista el widget (tarea siguiente).
+    val widgetUpdater: WidgetUpdater = WidgetUpdater { }
 }

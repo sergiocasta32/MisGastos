@@ -6,6 +6,7 @@ import com.sergiocv.misgastos.data.UserSession
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.GastoInput
 import com.sergiocv.misgastos.model.Period
+import com.sergiocv.misgastos.widget.WidgetUpdater
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -126,6 +127,15 @@ class FakeBudgetRepository : BudgetRepository {
     private suspend fun respond() {
         if (hangWrites) awaitCancellation()
         writeError?.let { throw it }
+    }
+}
+
+/** Doble falso de [WidgetUpdater]: cuenta cuántas veces se pide actualizar el widget. */
+class FakeWidgetUpdater : WidgetUpdater {
+    var requests = 0
+
+    override fun requestUpdate() {
+        requests++
     }
 }
 
