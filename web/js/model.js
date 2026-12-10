@@ -180,6 +180,47 @@ export function monthAccessibilityLabel(monthIndex, lines) {
   return `${MONTHS[monthIndex]}: ${parts.length ? parts.join('; ') : 'sin datos'}`;
 }
 
+// ---------- Presupuesto mensual (mismas reglas que Android: model/Budget.kt y data/BudgetMapper.kt) ----------
+
+/**
+ * Datos del documento `settings/budget` → presupuesto en céntimos, o null si no hay documento o
+ * `monthlyCents` no es un entero en 1..MAX_CENTS: un documento raro cuenta como "sin presupuesto".
+ */
+export function budgetFromData(data) {
+  const cents = data?.monthlyCents;
+  return Number.isInteger(cents) && cents > 0 && cents <= MAX_CENTS ? cents : null;
+}
+
+/**
+ * Estado del presupuesto del mes de `month` (cualquier día de ese mes):
+ * { budgetCents, spentCents, remainingCents (negativo si se ha pasado), level: 'normal' | 'warning'
+ * | 'over', fraction (0..1, lo que se llena la barra), perDayCents (null fuera del mes de `today`
+ * o si ya no queda nada) }. `budgetCents` es siempre > 0.
+ */
+export function budgetStatus(budgetCents, spentCents, month, today) {
+  const remainingCents = budgetCents - spentCents;
+  // Umbral del 80 % con enteros (5·S < 4·B), sin decimales: web y Android dan lo mismo siempre.
+  let level = 'normal';
+  if (spentCents > budgetCents) level = 'over';
+  else if (5 * spentCents >= 4 * budgetCents) level = 'warning';
+
+  const sameMonth = month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth();
+  let perDayCents = null;
+  if (sameMonth && remainingCents > 0) {
+    // Día 0 del mes siguiente = último día de este. Los días que quedan cuentan hoy.
+    const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+    perDayCents = Math.floor(remainingCents / (lastDay - today.getDate() + 1));
+  }
+  return {
+    budgetCents,
+    spentCents,
+    remainingCents,
+    level,
+    fraction: Math.min(spentCents / budgetCents, 1),
+    perDayCents,
+  };
+}
+
 // ---------- Validación ----------
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

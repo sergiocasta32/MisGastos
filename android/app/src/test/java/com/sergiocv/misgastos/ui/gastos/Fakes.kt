@@ -1,5 +1,6 @@
 package com.sergiocv.misgastos.ui.gastos
 
+import com.sergiocv.misgastos.data.BudgetRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.UserSession
 import com.sergiocv.misgastos.model.Gasto
@@ -82,6 +83,47 @@ class FakeGastosRepository : GastosRepository {
     /** Apunta la escritura y después simula la respuesta del servidor. */
     private suspend fun write(record: () -> Unit) {
         record()
+        if (hangWrites) awaitCancellation()
+        writeError?.let { throw it }
+    }
+}
+
+/** Doble falso de [BudgetRepository], con las mismas ideas que [FakeGastosRepository]. */
+class FakeBudgetRepository : BudgetRepository {
+
+    /** Lo que emite watch(); el test decide cuándo (y si) llega con emit(). null = sin presupuesto. */
+    val budget = MutableSharedFlow<Long?>(replay = 1)
+
+    val watchedUids = mutableListOf<String>()
+    val saved = mutableListOf<Long>()
+    var cleared = 0
+
+    /** Si no es null, watch() falla con este error. */
+    var watchError: Exception? = null
+
+    /** Si no es null, las escrituras lo lanzan (el servidor las rechaza). */
+    var writeError: Exception? = null
+
+    /** true = las escrituras se quedan esperando para siempre (servidor sin responder). */
+    var hangWrites = false
+
+    override fun watch(uid: String): Flow<Long?> {
+        watchedUids += uid
+        val error = watchError
+        return if (error != null) flow { throw error } else budget
+    }
+
+    override suspend fun save(uid: String, monthlyCents: Long) {
+        saved += monthlyCents
+        respond()
+    }
+
+    override suspend fun clear(uid: String) {
+        cleared++
+        respond()
+    }
+
+    private suspend fun respond() {
         if (hangWrites) awaitCancellation()
         writeError?.let { throw it }
     }

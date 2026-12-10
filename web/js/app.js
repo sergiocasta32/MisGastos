@@ -1,8 +1,8 @@
 // Orquestador: estado de la app + conexión entre la UI y los datos.
 import { signInWithGoogle, signOutUser, watchAuth } from './auth.js';
 import {
-  createGasto, deleteGasto, exportGastos, importGastos, restoreGasto, updateGasto, watchGastos,
-  watchOldestDate,
+  clearBudget, createGasto, deleteGasto, exportGastos, importGastos, restoreGasto, saveBudget,
+  updateGasto, watchBudget, watchGastos, watchOldestDate,
 } from './db.js';
 import {
   availableYears, defaultComparedYears, normalizeImported, parseIsoDate, periodRange,
@@ -34,6 +34,9 @@ const state = {
   // ---- Lista ----
   categoryFilter: null, // id de la categoría elegida en "Por categoría" (null = sin filtro)
   lastDeleted: null, // último gasto borrado, mientras se puede deshacer (null = nada)
+  // ---- Presupuesto mensual (depende del usuario, no del periodo) ----
+  budget: { status: 'loading', cents: null }, // status: 'loading' | 'ok' | 'failed'; cents null = sin presupuesto
+  unsubscribeBudget: null,
 };
 
 const render = () => ui.render(state);
@@ -50,6 +53,10 @@ watchAuth((user) => {
   state.unsubscribeOldest?.();
   state.unsubscribeOldest = null;
   state.oldestYear = null;
+  state.unsubscribeBudget?.();
+  state.unsubscribeBudget = null;
+  state.budget = { status: 'loading', cents: null };
+  ui.closeBudgetSheet();
   state.user = user;
   state.shownPeriod = null; // al entrar, el primer periodo aparece sin animación
   state.categoryFilter = null; // cada sesión empieza sin filtro
@@ -69,6 +76,20 @@ watchAuth((user) => {
       console.error(error);
       state.oldestYear = null;
       syncComparedYears();
+      render();
+    },
+  );
+  // El presupuesto también se escucha toda la sesión: no depende del periodo, así que cambiar de
+  // mes no lo vuelve a pedir. Si falla, solo consola: el bloque no se ve (ni el enlace).
+  state.unsubscribeBudget = watchBudget(
+    user.uid,
+    (cents) => {
+      state.budget = { status: 'ok', cents };
+      render();
+    },
+    (error) => {
+      console.error(error);
+      state.budget = { status: 'failed', cents: null };
       render();
     },
   );
@@ -337,6 +358,27 @@ $('filterClear').onclick = () => {
   state.categoryFilter = null;
   render(); // la ✕ se oculta con el foco dentro: también hay que llevarlo a otro sitio
   focusCategoryChip(id);
+};
+
+// ---------- Presupuesto mensual ----------
+
+// Todo el bloque abre la hoja (delegación: su contenido se repinta). Con teclado, su botón.
+$('budget').onclick = () => {
+  ui.openBudgetSheet(state.budget.status === 'ok' ? state.budget.cents : null);
+};
+$('bCancelBtn').onclick = ui.closeBudgetSheet;
+$('budgetBg').onclick = (e) => { if (e.target === e.currentTarget) ui.closeBudgetSheet(); };
+
+// Como los gastos: no se espera al servidor (sin conexión se cierra igual); si lo rechaza, aviso.
+$('bSaveBtn').onclick = () => {
+  const cents = ui.readBudgetSheet();
+  if (cents === null) return; // importe no válido: la hoja sigue abierta con el campo en rojo
+  saveBudget(state.user.uid, cents).catch(reportError('No se pudo guardar el presupuesto'));
+  ui.closeBudgetSheet();
+};
+$('bClearBtn').onclick = () => {
+  clearBudget(state.user.uid).catch(reportError('No se pudo quitar el presupuesto'));
+  ui.closeBudgetSheet();
 };
 
 // ---------- Menú: exportar / importar ----------

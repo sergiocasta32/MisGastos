@@ -1,8 +1,8 @@
 // Vista: pinta el estado y lee formularios. No sabe nada de Firebase.
 import {
-  CATEGORIES, MONTHS, categoryById, centsToInput, compareTotals, filterByCategory, formatCents,
-  monthAccessibilityLabel, parseEurosToCents, parseIsoDate, periodRange, shiftDate, todayIso,
-  yearSeries,
+  CATEGORIES, MONTHS, budgetStatus, categoryById, centsToInput, compareTotals, filterByCategory,
+  formatCents, monthAccessibilityLabel, parseEurosToCents, parseIsoDate, periodRange, shiftDate,
+  todayIso, yearSeries,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -52,9 +52,11 @@ export function render(state) {
   renderComparison(comparable
     ? compareTotals(total, sumCents(previousGastos), view, shiftDate(view, cur, -1))
     : null, key);
+  renderBudget(state, total, key);
   renderYearChart(state);
   renderCategories(items, total, key, categoryFilter);
-  // La lista va filtrada; el total, la comparación, el gráfico y la barra usan el periodo entero.
+  // La lista va filtrada; el total, la comparación, el presupuesto, el gráfico y la barra usan el
+  // periodo entero.
   const filterName = categoryFilter ? categoryById(categoryFilter).name : null;
   renderFilterLine(filterName);
   // El filtro forma parte de la clave de la lista: ponerlo o quitarlo no anima filas como nuevas.
@@ -96,6 +98,57 @@ function renderComparison(comparison, key) {
   if (!comparison) return;
   el.textContent = comparison.text;
   el.className = `cmp ${comparison.trend}`;
+}
+
+let lastBudgetKey = null;
+
+/**
+ * Bloque del presupuesto bajo la comparación (mismas reglas que Android, ui/gastos/BudgetState.kt):
+ * solo en la vista Mensual y cuando el mes y el presupuesto han llegado bien. `total` es el del mes
+ * entero (el filtro por categoría no cuenta). Sin presupuesto, el enlace "Fijar presupuesto mensual".
+ *
+ * Aparece y desaparece como la comparación (.cmp-wrap). El esqueleto se crea al cambiar de tipo
+ * (enlace o bloque) o de periodo; después solo se actualizan textos y ancho de la barra, para que
+ * la barra crezca suave (transición CSS) al cambiar el gasto o el presupuesto.
+ */
+function renderBudget({
+  view, cur, loading, loadFailed, budget,
+}, total, key) {
+  const wrap = $('budgetWrap');
+  const box = $('budget');
+  if (key !== lastBudgetKey) {
+    box.innerHTML = ''; // otro periodo: nunca se ve, ni desvaneciéndose, el bloque de otro mes
+    delete box.dataset.type;
+    lastBudgetKey = key;
+  }
+  const visible = view === 'month' && !loading && !loadFailed && budget.status === 'ok';
+  let type = null;
+  if (visible) type = budget.cents === null ? 'link' : 'status';
+  wrap.classList.toggle('show', Boolean(type));
+  if (!type) return; // se oculta conservando lo último, para que se desvanezca
+
+  if (box.dataset.type !== type) {
+    box.dataset.type = type;
+    box.innerHTML = type === 'link'
+      ? '<button type="button" class="budget-link">Fijar presupuesto mensual</button>'
+      : `<button type="button" class="budget-open"></button>
+        <div class="budget-bar" role="progressbar" aria-label="Gastado del presupuesto"
+          aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <div class="budget-day"></div>`;
+  }
+  if (type === 'link') return;
+
+  const s = budgetStatus(budget.cents, total, cur, new Date());
+  box.querySelector('.budget-open').textContent = s.remainingCents >= 0
+    ? `Te quedan ${formatCents(s.remainingCents)} de ${formatCents(s.budgetCents)}`
+    : `Te has pasado ${formatCents(-s.remainingCents)} de ${formatCents(s.budgetCents)}`;
+  const bar = box.querySelector('.budget-bar');
+  bar.className = `budget-bar ${s.level}`;
+  bar.setAttribute('aria-valuenow', String(Math.round(s.fraction * 100)));
+  bar.querySelector('i').style.width = `${s.fraction * 100}%`;
+  const day = box.querySelector('.budget-day');
+  day.hidden = s.perDayCents === null;
+  day.textContent = s.perDayCents === null ? '' : `≈ ${formatCents(s.perDayCents)} al día hasta fin de mes`;
 }
 
 /**
@@ -357,6 +410,29 @@ export function readSheet() {
     date: $('fDate').value || todayIso(),
   };
   return { id: editingId, gasto };
+}
+
+// ---------- Hoja del presupuesto ----------
+
+/** `currentCents`: el presupuesto actual (precarga el campo y muestra "Quitar") o null si no hay. */
+export function openBudgetSheet(currentCents) {
+  $('bAmount').value = currentCents === null ? '' : centsToInput(currentCents);
+  $('bAmount').classList.remove('invalid');
+  $('bClearBtn').hidden = currentCents === null;
+  openBackdrop('budgetBg');
+  setTimeout(() => $('bAmount').focus(), 50);
+}
+
+export const closeBudgetSheet = () => closeBackdrop('budgetBg');
+
+/** Céntimos listos para guardar, o null si el importe no es válido (el campo se marca en rojo). */
+export function readBudgetSheet() {
+  const cents = parseEurosToCents($('bAmount').value);
+  if (cents === null) {
+    $('bAmount').classList.add('invalid');
+    $('bAmount').focus();
+  }
+  return cents;
 }
 
 // ---------- Hoja de menú (sesión y datos) ----------

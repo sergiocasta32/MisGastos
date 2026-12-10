@@ -1,6 +1,7 @@
 package com.sergiocv.misgastos.ui.gastos
 
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sergiocv.misgastos.MisGastosApplication
 import com.sergiocv.misgastos.R
+import com.sergiocv.misgastos.data.BudgetRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.UserSession
 import com.sergiocv.misgastos.model.Category
@@ -19,6 +21,7 @@ import com.sergiocv.misgastos.model.YearLine
 import com.sergiocv.misgastos.model.availableYears
 import com.sergiocv.misgastos.model.compareTotals
 import com.sergiocv.misgastos.model.defaultComparedYears
+import com.sergiocv.misgastos.model.parseEurosToCents
 import com.sergiocv.misgastos.model.toggleComparedYear
 import com.sergiocv.misgastos.model.summarize
 import com.sergiocv.misgastos.model.yearSeries
@@ -50,6 +53,7 @@ import java.time.LocalDate
  */
 class GastosViewModel(
     private val gastos: GastosRepository,
+    private val budgets: BudgetRepository,
     private val session: UserSession,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
@@ -86,6 +90,27 @@ class GastosViewModel(
      */
     private val categoryFilter = MutableStateFlow<Category?>(null)
 
+    /** Hoja del presupuesto abierta (null = cerrada). */
+    private val budgetEditor = MutableStateFlow<BudgetEditorState?>(null)
+
+    /**
+     * Presupuesto del usuario en tiempo real. Depende solo del usuario, no del periodo: por eso
+     * se combina fuera de la escucha del periodo y no se reabre al cambiar de mes.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val budgetLoad: Flow<BudgetLoad> = session.uid.distinctUntilChanged().flatMapLatest { uid ->
+        if (uid == null) return@flatMapLatest flowOf(BudgetLoad.Loading)
+        budgets.watch(uid)
+            .map<Long?, BudgetLoad> { BudgetLoad.Loaded(it) }
+            // Empieza en "cargando" para que combine() no haga esperar al resto de la pantalla.
+            .onStart { emit(BudgetLoad.Loading) }
+            .catch { error ->
+                // Sin aviso: el presupuesto es un extra; si falla, simplemente no se ve.
+                Log.w(TAG, "Listening to the budget failed", error)
+                emit(BudgetLoad.Failed)
+            }
+    }
+
     private val messageChannel = Channel<GastosMessage>(Channel.BUFFERED)
 
     /**
@@ -109,6 +134,9 @@ class GastosViewModel(
             .combine(editor) { state, editing -> state.copy(editing = editing) }
             // Después de flatMapLatest: un cambio de periodo no reinicia el filtro.
             .combine(categoryFilter) { state, category -> state.copy(categoryFilter = category) }
+            // También después: cambiar de mes no reabre la escucha del presupuesto.
+            .combine(budgetLoad) { state, load -> state.copy(budget = budgetUiState(state, load, today())) }
+            .combine(budgetEditor) { state, editing -> state.copy(budgetEditor = editing) }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -240,6 +268,49 @@ class GastosViewModel(
 
     fun clearCategoryFilter() {
         categoryFilter.value = null
+    }
+
+    /** Abre la hoja del presupuesto con el importe actual (si lo hay) para precargar el campo. */
+    fun openBudget() {
+        val current = (uiState.value.budget as? BudgetUiState.Set)?.status?.budgetCents
+        budgetEditor.value = BudgetEditorState(currentCents = current)
+    }
+
+    fun closeBudget() {
+        budgetEditor.value = null
+    }
+
+    /**
+     * Guarda el presupuesto de la hoja. Devuelve false (y no cierra la hoja) si el importe no es
+     * válido. Como save(), no espera al servidor: cierra al momento y avisa si luego lo rechaza.
+     */
+    fun saveBudget(amountText: String): Boolean {
+        val cents = parseEurosToCents(amountText) ?: return false
+        val uid = session.currentUid ?: return false
+        budgetEditor.value = null
+        writeBudget(R.string.error_budget_save, "Saving budget failed") { budgets.save(uid, cents) }
+        return true
+    }
+
+    /** Quita el presupuesto (borra el documento) y cierra la hoja sin esperar al servidor. */
+    fun clearBudget() {
+        val uid = session.currentUid ?: return
+        budgetEditor.value = null
+        writeBudget(R.string.error_budget_clear, "Clearing budget failed") { budgets.clear(uid) }
+    }
+
+    /** Lanza la escritura del presupuesto; si el servidor la rechaza, avisa con [errorRes]. */
+    private fun writeBudget(@StringRes errorRes: Int, logText: String, write: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                write()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, logText, e)
+                messageChannel.trySend(GastosMessage.Error(errorRes))
+            }
+        }
     }
 
     /**
@@ -402,7 +473,11 @@ class GastosViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as MisGastosApplication).container
-                GastosViewModel(gastos = container.gastosRepository, session = container.authRepository)
+                GastosViewModel(
+                    gastos = container.gastosRepository,
+                    budgets = container.budgetRepository,
+                    session = container.authRepository,
+                )
             }
         }
     }

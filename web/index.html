@@ -71,6 +71,8 @@
         <div class="amount" id="total">0,00 €</div>
         <div class="sub" id="totalSub">—</div>
         <div class="cmp-wrap" id="totalCmpWrap"><div class="cmp-clip"><span class="cmp" id="totalCmp"></span></div></div>
+        <!-- Presupuesto mensual (solo vista Mensual): aparece y desaparece como la comparación. -->
+        <div class="cmp-wrap" id="budgetWrap"><div class="cmp-clip"><div class="budget" id="budget"></div></div></div>
       </div>
     </div>
 
@@ -126,6 +128,24 @@
     </div>
     <div class="sheet-actions">
       <button class="btn btn-danger" id="deleteBtn" hidden>Borrar gasto</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hoja del presupuesto mensual -->
+<div class="sheet-bg" id="budgetBg">
+  <div class="sheet" role="dialog" aria-labelledby="budgetTitle">
+    <h3 id="budgetTitle">Presupuesto mensual</h3>
+    <div class="field">
+      <label for="bAmount">Importe (€)</label>
+      <input id="bAmount" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off">
+    </div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" id="bCancelBtn">Cancelar</button>
+      <button class="btn btn-primary" id="bSaveBtn">Guardar</button>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn btn-danger" id="bClearBtn" hidden>Quitar presupuesto</button>
     </div>
   </div>
 </div>

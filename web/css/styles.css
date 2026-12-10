@@ -16,6 +16,9 @@
      bloque del total de seam a bottom: comparten el tono del medio y no se nota el corte.
      Blanco encima: peor caso 4,70:1 (sobre #38806a). */
   --grad-top:#1f5546; --grad-seam:#2f6d5b; --grad-bottom:#38806a;
+  /* Barra del presupuesto (normal, aviso ≥ 80 %, pasado): igual que Android y en los dos temas,
+     porque siempre va sobre el bloque verde. Vivos a propósito; el texto dice siempre cómo va. */
+  --budget-normal:#5cf59a; --budget-warning:#ffc21a; --budget-over:#ff5a4e;
   --font:'Inter',system-ui,-apple-system,sans-serif;
   --display:'Space Grotesk',var(--font);
 }
@@ -108,6 +111,22 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .cmp.up{color:var(--danger)}
 .cmp.down{color:var(--accent)}
 .cmp.same{color:var(--muted)}
+
+/* Presupuesto mensual dentro del bloque del total (todo en blanco). Todo el bloque se puede pulsar
+   (abre la hoja); con teclado, su botón. Un poco de margen interior: .cmp-clip recorta lo que
+   sobresale y se comería el contorno del foco. */
+.budget{padding:8px 3px 3px;cursor:pointer}
+.budget-open,.budget-link{background:none;border:none;padding:0;color:#fff;font-family:var(--font);font-weight:600;cursor:pointer;text-align:left}
+.budget-open{font-size:.92rem;font-variant-numeric:tabular-nums}
+.budget-link{font-size:.88rem;text-decoration:underline;text-underline-offset:3px;min-height:40px}
+.budget-open:focus-visible,.budget-link:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
+/* Carril negro translúcido: oscurece el verde de detrás en los dos temas. */
+.budget-bar{height:8px;border-radius:99px;background:rgba(0,0,0,.28);overflow:hidden;margin:6px 0}
+.budget-bar i{display:block;height:100%;border-radius:99px;background:var(--budget-normal);transition:width .4s ease-out}
+.budget-bar.warning i{background:var(--budget-warning)}
+.budget-bar.over i{background:var(--budget-over)}
+/* Blanco puro: al 90 % daba 4,14:1 abajo del degradado claro (< 4,5); así, 4,70. */
+.budget-day{font-size:.8rem;color:#fff;font-variant-numeric:tabular-nums}
 
 /* Tarjeta que flota sobre el borde de abajo del bloque del total (sube 34 px). position:relative
    para que quede por encima de la franja. Sin nada dentro (Mensual sin gastos), no se pinta. */

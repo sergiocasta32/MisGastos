@@ -20,6 +20,7 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
 - Comparación con el periodo anterior (▲/▼ y porcentaje) y, en la vista anual, gráfico de líneas por meses que permite superponer otros años para compararlos.
 - Añadir, editar y borrar gastos desde una hoja inferior. Borrar no pregunta: se ofrece **Deshacer** unos segundos, y el gasto vuelve exactamente a su sitio.
 - **Filtrar los movimientos por categoría** tocando su chip en "Por categoría" (el total y el desglose siguen mostrando el periodo entero).
+- **Presupuesto mensual**: en la vista mensual, "Te quedan X de Y" con una barra verde, ámbar (desde el 80 %) o roja (pasado) y, en el mes en curso, cuánto puedes gastar al día hasta fin de mes.
 - **Sincronización en tiempo real** entre dispositivos.
 - **Funciona sin conexión**: los gastos creados offline se guardan en local y se suben al recuperar la red.
 - Tema claro / oscuro.
@@ -39,6 +40,7 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
 │ Firebase (plan Spark, gratuito)                     │
 │  · Authentication — proveedor Google                │
 │  · Cloud Firestore — users/{uid}/gastos/{gastoId}   │
+│                      users/{uid}/settings/budget    │
 │  · Security Rules  — firestore.rules (este repo)    │
 └─────────────────────────────────────────────────────┘
 ```
@@ -53,6 +55,8 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
   | `category` | string | `comida`, `casa`, `transporte`, `ocio`, `salud`, `compras`, `otros` |
   | `date` | string | `YYYY-MM-DD` (fecha local, sin hora) |
   | `createdAt` / `updatedAt` | timestamp | `serverTimestamp()` |
+
+  Y un único documento `settings/budget` por usuario con el presupuesto mensual: `monthlyCents` (int, céntimos) y `updatedAt`. Sin documento no hay presupuesto; quitarlo es borrarlo.
 
 - **Consultas por periodo** con un rango sobre `date` (`>= '2026-12-01'` y `< '2027-01-01'`): al ser strings ISO, ordenan igual que las fechas.
 

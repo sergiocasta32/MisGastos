@@ -1,5 +1,6 @@
 package com.sergiocv.misgastos.ui.gastos
 
+import com.sergiocv.misgastos.model.BudgetStatus
 import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Comparison
 import com.sergiocv.misgastos.model.filterByCategory
@@ -28,6 +29,10 @@ data class GastosUiState(
     val editing: EditorState? = null,
     /** Categoría elegida en "Por categoría" (null = sin filtro). Solo afecta a la lista. */
     val categoryFilter: Category? = null,
+    /** Bloque del presupuesto bajo el total (solo en la vista Mensual). */
+    val budget: BudgetUiState = BudgetUiState.Hidden,
+    /** Hoja del presupuesto abierta (null = cerrada). */
+    val budgetEditor: BudgetEditorState? = null,
 ) {
     /** Lo que muestra la lista de movimientos: [summary] filtrado por [categoryFilter]. */
     val listItems: List<Gasto> get() = filterByCategory(summary.items, categoryFilter)
@@ -51,3 +56,17 @@ data class YearChartState(
 
 /** Hoja de añadir/editar abierta. [gasto] es null al crear uno nuevo. */
 data class EditorState(val gasto: Gasto?)
+
+/** Qué enseña el bloque del presupuesto. */
+sealed interface BudgetUiState {
+    /** Nada: cargando, algo falló o vista Anual. */
+    data object Hidden : BudgetUiState
+
+    /** Sin presupuesto: enlace "Fijar presupuesto mensual". */
+    data object NotSet : BudgetUiState
+
+    data class Set(val status: BudgetStatus) : BudgetUiState
+}
+
+/** Hoja del presupuesto abierta. [currentCents] es null si aún no hay presupuesto. */
+data class BudgetEditorState(val currentCents: Long?)
