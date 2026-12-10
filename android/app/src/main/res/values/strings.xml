@@ -47,4 +47,6 @@
     <string name="error_delete">No se pudo borrar el gasto</string>
     <string name="error_restore">No se pudo recuperar el gasto</string>
     <string name="error_load">No se pudieron cargar los gastos</string>
+    <string name="error_budget_save">No se pudo guardar el presupuesto</string>
+    <string name="error_budget_clear">No se pudo quitar el presupuesto</string>
 </resources>

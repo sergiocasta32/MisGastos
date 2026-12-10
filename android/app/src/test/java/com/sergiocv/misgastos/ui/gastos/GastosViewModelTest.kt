@@ -45,6 +45,8 @@ class GastosViewModelTest {
 
     private val repository = FakeGastosRepository()
 
+    private val budgets = FakeBudgetRepository()
+
     private val pan = Gasto(
         id = "g1",
         concept = "Pan",
@@ -64,7 +66,7 @@ class GastosViewModelTest {
      * no se escucha el repositorio. backgroundScope se cancela solo al acabar el test.
      */
     private fun TestScope.viewModel(session: FakeUserSession = FakeUserSession()): GastosViewModel {
-        val viewModel = GastosViewModel(repository, session, clock)
+        val viewModel = GastosViewModel(repository, budgets, session, clock)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
@@ -656,5 +658,221 @@ class GastosViewModelTest {
         assertEquals(Category.COMIDA, viewModel.uiState.value.categoryFilter)
         repository.resultsFor(year(2025)).emit(listOf(luz, leche))
         assertEquals(listOf(leche), viewModel.uiState.value.listItems)
+    }
+
+    // ---- Presupuesto mensual (hoy: 15 de marzo de 2025, quedan 17 días contando hoy) ----
+
+    /** Gastos de marzo de 2025 que suman 570,00 €. */
+    private val march570 = listOf(
+        pan.copy(id = "b1", amountCents = 50000, date = LocalDate.of(2025, 3, 2)),
+        luz.copy(id = "b2", amountCents = 7000, date = LocalDate.of(2025, 3, 9)),
+    )
+
+    private fun BudgetUiState.statusOrNull() = (this as? BudgetUiState.Set)?.status
+
+    @Test
+    fun budget_notSet_showsLink() = runTest {
+        val viewModel = viewModel()
+        budgets.budget.emit(null)
+        repository.resultsFor(month(2025, 3)).emit(march570)
+
+        assertEquals(BudgetUiState.NotSet, viewModel.uiState.value.budget)
+    }
+
+    @Test
+    fun budget_set_showsStatus() = runTest {
+        val viewModel = viewModel()
+        budgets.budget.emit(80000)
+        repository.resultsFor(month(2025, 3)).emit(march570)
+
+        val status = viewModel.uiState.value.budget.statusOrNull()
+        assertEquals(23000L, status?.remainingCents)
+        assertEquals(1352L, status?.perDayCents) // 23000 / 17, hacia abajo.
+    }
+
+    @Test
+    fun budget_hiddenUntilBothLoaded() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(march570)
+        assertEquals(BudgetUiState.Hidden, viewModel.uiState.value.budget) // Falta el presupuesto.
+
+        budgets.budget.emit(80000)
+        assertNotNull(viewModel.uiState.value.budget.statusOrNull())
+    }
+
+    @Test
+    fun budget_hiddenUntilMonthArrives() = runTest {
+        val viewModel = viewModel()
+        budgets.budget.emit(80000)
+
+        // Sin los gastos, el total de 0 no es real: no puede decir "Te quedan 800,00 €".
+        assertEquals(BudgetUiState.Hidden, viewModel.uiState.value.budget)
+    }
+
+    @Test
+    fun budget_hiddenWhileNewMonthLoads() = runTest {
+        val viewModel = viewModel()
+        budgets.budget.emit(80000)
+        repository.resultsFor(month(2025, 3)).emit(march570)
+        assertNotNull(viewModel.uiState.value.budget.statusOrNull())
+
+        viewModel.shiftPeriod(1)
+        assertEquals(BudgetUiState.Hidden, viewModel.uiState.value.budget)
+
+        repository.resultsFor(month(2025, 4)).emit(emptyList())
+        assertEquals(0L, viewModel.uiState.value.budget.statusOrNull()?.spentCents)
+    }
+
+    @Test
+    fun budget_hiddenInYearView() = runTest {
+        val viewModel = viewModel()
+        budgets.budget.emit(80000)
+        viewModel.setMode(ViewMode.YEAR)
+        repository.resultsFor(year(2025)).emit(march570)
+
+        assertEquals(BudgetUiState.Hidden, viewModel.uiState.value.budget)
+    }
+
+    @Test
+    fun budget_hiddenWhenMonthFails() = runTest {
+        repository.watchError = Exception("unavailable")
+        val viewModel = viewModel()
+        budgets.budget.emit(80000)
+
+        assertEquals(BudgetUiState.Hidden, viewModel.uiState.value.budget)
+    }
+
+    @Test
+    fun budget_hiddenWhenBudgetFails() = runTest {
+        budgets.watchError = Exception("permission-denied")
+        val viewModel = viewModel()
+        val messages = messagesOf(viewModel)
+        repository.resultsFor(month(2025, 3)).emit(march570)
+
+        assertEquals(BudgetUiState.Hidden, viewModel.uiState.value.budget)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun budget_updatesWhenRepositoryEmits() = runTest {
+        val viewModel = viewModel()
+        budgets.budget.emit(80000)
+        repository.resultsFor(month(2025, 3)).emit(march570)
+
+        budgets.budget.emit(90000)
+
+        assertEquals(90000L, viewModel.uiState.value.budget.statusOrNull()?.budgetCents)
+    }
+
+    @Test
+    fun budget_followsUser() = runTest {
+        val session = FakeUserSession()
+        viewModel(session)
+
+        session.uid.value = "uid-2"
+
+        assertEquals(listOf("uid-1", "uid-2"), budgets.watchedUids)
+    }
+
+    @Test
+    fun budget_ignoresCategoryFilter() = runTest {
+        val viewModel = viewModel()
+        budgets.budget.emit(80000)
+        repository.resultsFor(month(2025, 3)).emit(march570)
+
+        viewModel.toggleCategory(Category.CASA)
+
+        assertEquals(57000L, viewModel.uiState.value.budget.statusOrNull()?.spentCents)
+    }
+
+    @Test
+    fun saveBudget_valid_savesAndCloses() = runTest {
+        val viewModel = viewModel()
+        viewModel.openBudget()
+
+        val saved = viewModel.saveBudget("800")
+
+        assertTrue(saved)
+        assertEquals(listOf(80000L), budgets.saved)
+        assertNull(viewModel.uiState.value.budgetEditor)
+    }
+
+    @Test
+    fun saveBudget_invalid_keepsOpen() = runTest {
+        val viewModel = viewModel()
+        viewModel.openBudget()
+
+        val saved = viewModel.saveBudget("abc")
+
+        assertFalse(saved)
+        assertTrue(budgets.saved.isEmpty())
+        assertNotNull(viewModel.uiState.value.budgetEditor)
+    }
+
+    @Test
+    fun saveBudget_rejected_showsError() = runTest {
+        budgets.writeError = Exception("permission-denied")
+        val viewModel = viewModel()
+        val messages = messagesOf(viewModel)
+        viewModel.openBudget()
+
+        viewModel.saveBudget("800")
+
+        assertEquals(listOf(GastosMessage.Error(R.string.error_budget_save)), messages)
+    }
+
+    @Test
+    fun clearBudget_rejected_showsError() = runTest {
+        budgets.writeError = Exception("permission-denied")
+        val viewModel = viewModel()
+        val messages = messagesOf(viewModel)
+        viewModel.openBudget()
+
+        viewModel.clearBudget()
+
+        assertEquals(listOf(GastosMessage.Error(R.string.error_budget_clear)), messages)
+    }
+
+    @Test
+    fun saveBudget_offline_closesAnyway() = runTest {
+        budgets.hangWrites = true
+        val viewModel = viewModel()
+        viewModel.openBudget()
+
+        viewModel.saveBudget("800")
+
+        assertNull(viewModel.uiState.value.budgetEditor)
+    }
+
+    @Test
+    fun clearBudget_clearsAndCloses() = runTest {
+        val viewModel = viewModel()
+        viewModel.openBudget()
+
+        viewModel.clearBudget()
+
+        assertEquals(1, budgets.cleared)
+        assertNull(viewModel.uiState.value.budgetEditor)
+    }
+
+    @Test
+    fun openBudget_carriesCurrentAmount() = runTest {
+        val viewModel = viewModel()
+        budgets.budget.emit(80000)
+        repository.resultsFor(month(2025, 3)).emit(march570)
+
+        viewModel.openBudget()
+
+        assertEquals(BudgetEditorState(currentCents = 80000), viewModel.uiState.value.budgetEditor)
+    }
+
+    @Test
+    fun closeBudget_closesSheet() = runTest {
+        val viewModel = viewModel()
+        viewModel.openBudget()
+
+        viewModel.closeBudget()
+
+        assertNull(viewModel.uiState.value.budgetEditor)
     }
 }
