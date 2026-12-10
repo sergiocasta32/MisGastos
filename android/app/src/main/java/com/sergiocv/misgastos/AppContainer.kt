@@ -13,7 +13,11 @@ import com.sergiocv.misgastos.data.FirestoreGastosRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.ThemeRepository
 import com.sergiocv.misgastos.data.settingsDataStore
+import com.sergiocv.misgastos.widget.GlanceWidgetUpdater
 import com.sergiocv.misgastos.widget.WidgetUpdater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Inyección de dependencias manual: el único sitio que crea los objetos "caros"
@@ -39,6 +43,11 @@ class AppContainer(context: Context) {
 
     val themeRepository = ThemeRepository(context.settingsDataStore)
 
-    // Provisional: no hace nada hasta que exista el widget (tarea siguiente).
-    val widgetUpdater: WidgetUpdater = WidgetUpdater { }
+    /**
+     * Corrutinas que viven tanto como la app (no como una pantalla): actualizar el widget y vigilar
+     * la sesión. SupervisorJob: si una falla, las demás siguen.
+     */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val widgetUpdater: WidgetUpdater = GlanceWidgetUpdater(context, appScope)
 }

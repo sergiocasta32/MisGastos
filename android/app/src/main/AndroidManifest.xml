@@ -29,6 +29,19 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Widget de la pantalla de inicio (Glance). exported: el sistema le manda los avisos. -->
+        <receiver
+            android:name=".widget.MisGastosWidgetReceiver"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/misgastos_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

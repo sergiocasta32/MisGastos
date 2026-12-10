@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ficha del widget para el selector de widgets del móvil.
+     - 3×1 celdas por defecto (minWidth/minHeight para Android < 12; targetCell* desde 12, por eso
+       tools:targetApi), y se puede estirar en horizontal.
+     - updatePeriodMillis: 30 min, el mínimo que permite Android. Recoge los cambios hechos desde la
+       web y el cambio de mes; los del propio móvil se ven al momento (la app pide actualizar).
+     - initialLayout: el "Cargando…" que trae Glance mientras se pinta la primera vez. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="180dp"
+    android:minHeight="40dp"
+    android:resizeMode="horizontal"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    tools:targetApi="s"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />
