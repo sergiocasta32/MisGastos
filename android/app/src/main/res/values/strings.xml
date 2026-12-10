@@ -42,5 +42,6 @@
     <string name="error_sign_in">No se pudo iniciar sesión</string>
     <string name="error_save_rejected">El servidor rechazó el gasto. No se ha guardado.</string>
     <string name="error_delete">No se pudo borrar el gasto</string>
+    <string name="error_restore">No se pudo recuperar el gasto</string>
     <string name="error_load">No se pudieron cargar los gastos</string>
 </resources>

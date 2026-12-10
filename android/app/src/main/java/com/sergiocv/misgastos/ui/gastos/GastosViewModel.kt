@@ -77,13 +77,22 @@ class GastosViewModel(
      */
     private val userCompared = MutableStateFlow<List<Int>?>(null)
 
-    private val messageChannel = Channel<Int>(Channel.BUFFERED)
+    /** Último gasto borrado, para "Deshacer" (null = no hay nada que deshacer). */
+    private var lastDeleted: Gasto? = null
+
+    /**
+     * Categoría elegida en "Por categoría" (null = sin filtro). Vive aquí, fuera de la escucha
+     * del periodo: así sigue puesta al cambiar de mes o de vista.
+     */
+    private val categoryFilter = MutableStateFlow<Category?>(null)
+
+    private val messageChannel = Channel<GastosMessage>(Channel.BUFFERED)
 
     /**
      * Avisos de una sola vez para el Snackbar (no forman parte del estado).
      * Son ids de strings.xml: el ViewModel no tiene Context para leer textos; la pantalla los resuelve.
      */
-    val messages: Flow<Int> = messageChannel.receiveAsFlow()
+    val messages: Flow<GastosMessage> = messageChannel.receiveAsFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<GastosUiState> =
@@ -98,6 +107,8 @@ class GastosViewModel(
                 watchPeriod(uid, period)
             }
             .combine(editor) { state, editing -> state.copy(editing = editing) }
+            // Después de flatMapLatest: un cambio de periodo no reinicia el filtro.
+            .combine(categoryFilter) { state, category -> state.copy(categoryFilter = category) }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -172,16 +183,21 @@ class GastosViewModel(
                 throw e // La corrutina se canceló (se cerró la pantalla): no es un rechazo.
             } catch (e: Exception) {
                 Log.w(TAG, "Saving expense failed", e)
-                messageChannel.trySend(R.string.error_save_rejected)
+                messageChannel.trySend(GastosMessage.Error(R.string.error_save_rejected))
             }
         }
         return true
     }
 
-    /** Borra el gasto sin esperar al servidor y cierra la hoja. */
+    /**
+     * Borra el gasto sin esperar al servidor, cierra la hoja y avisa con "Gasto borrado · Deshacer".
+     * Se guarda una copia para poder deshacerlo; un borrado nuevo sustituye a la anterior.
+     */
     fun delete(gasto: Gasto) {
         val uid = session.currentUid ?: return
         editor.value = null
+        lastDeleted = gasto
+        messageChannel.trySend(GastosMessage.Deleted(gasto))
 
         viewModelScope.launch {
             try {
@@ -190,9 +206,40 @@ class GastosViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Deleting expense failed", e)
-                messageChannel.trySend(R.string.error_delete)
+                messageChannel.trySend(GastosMessage.Error(R.string.error_delete))
             }
         }
+    }
+
+    /**
+     * Deshacer: vuelve a crear el último gasto borrado (mismo id y fecha de creación) y lo olvida,
+     * así que pulsar dos veces no lo restaura dos veces. Sin borrado pendiente, no hace nada.
+     * Como el resto de escrituras, no espera al servidor; si lo rechaza, avisa.
+     */
+    fun undoDelete() {
+        val uid = session.currentUid ?: return
+        val gasto = lastDeleted ?: return
+        lastDeleted = null
+
+        viewModelScope.launch {
+            try {
+                gastos.restore(uid, gasto)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Restoring expense failed", e)
+                messageChannel.trySend(GastosMessage.Error(R.string.error_restore))
+            }
+        }
+    }
+
+    /** Desde un chip de "Por categoría": la misma categoría quita el filtro; otra lo cambia. */
+    fun toggleCategory(category: Category) {
+        categoryFilter.update { if (it == category) null else category }
+    }
+
+    fun clearCategoryFilter() {
+        categoryFilter.value = null
     }
 
     /**
@@ -305,7 +352,7 @@ class GastosViewModel(
             .onStart { emit(emptyState(period, loading = true)) }
             .catch { error ->
                 Log.w(TAG, "Listening to expenses failed", error)
-                messageChannel.trySend(R.string.error_load)
+                messageChannel.trySend(GastosMessage.Error(R.string.error_load))
                 emit(emptyState(period, loading = false, loadFailed = true))
             }
 

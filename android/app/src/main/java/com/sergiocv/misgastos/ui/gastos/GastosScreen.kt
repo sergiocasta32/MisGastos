@@ -77,7 +77,12 @@ fun GastosRoute(
 
     // Recoge los avisos mientras la pantalla está visible; cada uno se muestra una sola vez.
     LaunchedEffect(viewModel) {
-        viewModel.messages.collect { snackbarHostState.showSnackbar(resources.getString(it)) }
+        viewModel.messages.collect { message ->
+            when (message) {
+                is GastosMessage.Error -> snackbarHostState.showSnackbar(resources.getString(message.textRes))
+                is GastosMessage.Deleted -> Unit // Tarea 3: aviso "Gasto borrado" con Deshacer.
+            }
+        }
     }
 
     GastosScreen(
