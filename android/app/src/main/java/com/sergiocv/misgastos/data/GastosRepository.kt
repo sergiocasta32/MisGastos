@@ -33,4 +33,7 @@ interface GastosRepository {
     suspend fun update(uid: String, id: String, input: GastoInput)
 
     suspend fun delete(uid: String, id: String)
+
+    /** Vuelve a crear un gasto borrado con su id y su fecha de creación (deshacer). */
+    suspend fun restore(uid: String, gasto: Gasto)
 }

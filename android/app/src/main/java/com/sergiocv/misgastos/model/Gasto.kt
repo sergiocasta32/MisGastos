@@ -23,6 +23,9 @@ data class GastoInput(
     val date: LocalDate,
 )
 
+/** Los campos que el usuario puede editar (sin id, fecha de creación ni estado de sincronización). */
+fun Gasto.toInput(): GastoInput = GastoInput(concept, amountCents, category, date)
+
 /** Mismas comprobaciones que isValidGasto() en firestore.rules. */
 fun isValidGasto(input: GastoInput): Boolean =
     input.concept.length in 1..CONCEPT_MAX && input.amountCents in 1..MAX_CENTS

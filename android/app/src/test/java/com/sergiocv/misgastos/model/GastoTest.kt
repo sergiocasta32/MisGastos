@@ -58,4 +58,12 @@ class GastoTest {
         assertFalse(isValidGasto(GastoInput("Cena", 0, Category.OCIO, day)))
         assertFalse(isValidGasto(GastoInput("Cena", MAX_CENTS + 1, Category.OCIO, day)))
     }
+
+    // ---------- toInput ----------
+
+    @Test
+    fun toInput_keepsEditableFields() {
+        val gasto = Gasto("g1", "Cena", 2350, Category.OCIO, day, createdMs = 99, pending = true)
+        assertEquals(GastoInput("Cena", 2350, Category.OCIO, day), gasto.toInput())
+    }
 }

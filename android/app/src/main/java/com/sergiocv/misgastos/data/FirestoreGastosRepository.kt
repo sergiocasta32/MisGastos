@@ -10,12 +10,14 @@ import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.GastoInput
 import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.parseIsoDate
+import com.sergiocv.misgastos.model.toInput
 import com.sergiocv.misgastos.model.toIso
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import java.time.LocalDate
+import java.util.Date
 
 /** [GastosRepository] sobre Firestore: `users/{uid}/gastos/{id}` (mismo modelo que la web). */
 class FirestoreGastosRepository(private val firestore: FirebaseFirestore) : GastosRepository {
@@ -90,6 +92,25 @@ class FirestoreGastosRepository(private val firestore: FirebaseFirestore) : Gast
 
     override suspend fun delete(uid: String, id: String) {
         gastosOf(uid).document(id).delete().await()
+    }
+
+    /**
+     * Vuelve a crear un gasto borrado con su id y su fecha de creación (deshacer): así vuelve
+     * exactamente a su sitio en la lista. Si no se conocía la fecha de creación (0), usa la del
+     * servidor. Para las reglas es un "create" normal.
+     */
+    override suspend fun restore(uid: String, gasto: Gasto) {
+        val createdAt: Any = if (gasto.createdMs > 0) {
+            Timestamp(Date(gasto.createdMs))
+        } else {
+            FieldValue.serverTimestamp()
+        }
+        gastosOf(uid).document(gasto.id).set(
+            gasto.toInput().toFields() + mapOf(
+                "createdAt" to createdAt,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+        ).await()
     }
 
     private fun DocumentSnapshot.toGasto(): Gasto? {
