@@ -7,6 +7,8 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
 import com.sergiocv.misgastos.data.AuthRepository
+import com.sergiocv.misgastos.data.BudgetRepository
+import com.sergiocv.misgastos.data.FirestoreBudgetRepository
 import com.sergiocv.misgastos.data.FirestoreGastosRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.ThemeRepository
@@ -31,6 +33,8 @@ class AppContainer(context: Context) {
 
     // Tipo de la interfaz: quien lo use no sabe (ni le importa) que detrás está Firestore.
     val gastosRepository: GastosRepository = FirestoreGastosRepository(firestore)
+
+    val budgetRepository: BudgetRepository = FirestoreBudgetRepository(firestore)
 
     val themeRepository = ThemeRepository(context.settingsDataStore)
 }
