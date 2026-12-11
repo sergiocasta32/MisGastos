@@ -73,9 +73,11 @@ verdad".
 - El periodo visible no cambia (mes o año que se estuviera viendo); al guardar, la app ya salta al
   mes del gasto, como hoy.
 
-**Atajo:** atajo **estático** (`res/xml/shortcuts.xml` + `<meta-data android.app.shortcuts>` en el
-`<activity>` del manifest), texto corto "Añadir gasto", icono propio sencillo (un "+" con los colores
-de la app).
+**Atajo:** atajo **dinámico** que la app registra al abrirse (`ShortcutManagerCompat`), con el mismo
+Intent que el "+" del widget; texto corto "Añadir gasto", icono propio sencillo (un "+" con los
+colores de la app). Cambio aprobado por el usuario el 2026-12-11 tras la revisión final: el primer
+diseño usaba un atajo estático (`res/xml/shortcuts.xml`), pero Android abre esos con
+`FLAG_ACTIVITY_CLEAR_TASK`, que cierra la app abierta y perdía la hoja a medio escribir.
 
 **Widget:**
 - Un `GlanceAppWidget` + su `GlanceAppWidgetReceiver` registrado en el manifest con su

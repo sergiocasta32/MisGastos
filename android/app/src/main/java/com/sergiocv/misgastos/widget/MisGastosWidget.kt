@@ -1,7 +1,6 @@
 package com.sergiocv.misgastos.widget
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -31,9 +30,9 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import com.sergiocv.misgastos.ACTION_ADD_GASTO
 import com.sergiocv.misgastos.MainActivity
 import com.sergiocv.misgastos.R
+import com.sergiocv.misgastos.addGastoIntent
 import com.sergiocv.misgastos.model.formatCents
 import java.time.LocalDate
 
@@ -70,11 +69,8 @@ private fun WidgetContent(data: WidgetData) {
         is WidgetState.Total -> formatCents(state.cents)
     }
     val addLabel = context.getString(R.string.shortcut_add_gasto)
-    // Misma acción que el atajo del icono. CLEAR_TOP + singleTop: con la app abierta llega a
-    // onNewIntent de la pantalla que ya existe, en vez de abrir otra encima.
-    val addIntent = Intent(context, MainActivity::class.java)
-        .setAction(ACTION_ADD_GASTO)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    // El mismo Intent que el atajo del icono (ver addGastoIntent).
+    val addIntent = addGastoIntent(context)
 
     Row(
         modifier = GlanceModifier

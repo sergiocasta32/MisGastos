@@ -24,10 +24,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Atajo "Añadir gasto" al mantener pulsado el icono. -->
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
+            <!-- El atajo "Añadir gasto" del icono lo registra la app al abrirse
+                 (publishAddGastoShortcut): dinámico, para no cerrar la app abierta. -->
         </activity>
 
         <!-- Widget de la pantalla de inicio (Glance). exported: el sistema le manda los avisos. -->

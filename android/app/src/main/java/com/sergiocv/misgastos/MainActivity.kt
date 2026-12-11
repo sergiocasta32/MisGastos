@@ -32,7 +32,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        addGastoPending = isAddGastoRequest(intent.action, intent.flags, restoring = savedInstanceState != null)
+        handleAddGastoIntent(intent, restoring = savedInstanceState != null)
+        publishAddGastoShortcut(applicationContext)
         enableEdgeToEdge()
         setContent {
             val themeViewModel: ThemeViewModel = viewModel(factory = ThemeViewModel.Factory)
@@ -70,7 +71,14 @@ class MainActivity : ComponentActivity() {
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (isAddGastoRequest(intent.action, intent.flags, restoring = false)) addGastoPending = true
+        handleAddGastoIntent(intent, restoring = false)
+    }
+
+    /** Si [intent] pide "Nuevo gasto", lo deja pendiente para la pantalla y avisa a Android del uso. */
+    private fun handleAddGastoIntent(intent: Intent, restoring: Boolean) {
+        if (!isAddGastoRequest(intent.action, intent.flags, restoring)) return
+        addGastoPending = true
+        reportAddGastoShortcutUsed(applicationContext)
     }
 
     private companion object {
