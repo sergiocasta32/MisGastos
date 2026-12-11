@@ -98,7 +98,13 @@
   </div>
 </div>
 
-<button class="fab app-only" id="addBtn" aria-label="Añadir gasto"><span aria-hidden="true">+</span> Añadir</button>
+<!-- "+ Añadir" se despliega en dos botones: Gasto (grande, el de siempre) y Categoría (pequeño). -->
+<div class="fab-scrim app-only" id="fabScrim"></div>
+<div class="fab-actions app-only" id="fabActions">
+  <button class="fab-mini fab-mini-small" id="addCategoryBtn"><span aria-hidden="true">🏷️</span> Categoría</button>
+  <button class="fab-mini" id="addGastoBtn"><span aria-hidden="true">€</span> Gasto</button>
+</div>
+<button class="fab app-only" id="addBtn" aria-expanded="false" aria-controls="fabActions"><span class="fab-plus" aria-hidden="true">+</span> Añadir</button>
 
 <!-- Hoja añadir / editar -->
 <div class="sheet-bg" id="sheetBg">
@@ -157,6 +163,9 @@
       <span class="account-email" id="userEmail"></span>
       <button class="btn btn-ghost btn-small" id="logoutBtn">Cerrar sesión</button>
     </div>
+    <div class="sheet-actions menu-links">
+      <button class="btn btn-ghost" id="catsMenuBtn">Categorías</button>
+    </div>
     <h3 id="menuTitle">Datos</h3>
     <p class="hint">Copia tus datos como copia de seguridad, o pega aquí un JSON para cargarlo. Al cargar se añaden o actualizan gastos, nunca se borran.</p>
     <div class="field">
@@ -169,6 +178,53 @@
     </div>
     <div class="sheet-actions">
       <button class="btn btn-ghost" id="closeMenuBtn">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hoja de categorías: las fijas (solo para ver) y las tuyas (✏️ las edita) -->
+<div class="sheet-bg" id="catsBg">
+  <div class="sheet" role="dialog" aria-labelledby="catsTitle">
+    <h3 id="catsTitle">Categorías</h3>
+    <h4 class="cat-section">Fijas</h4>
+    <ul class="cat-list" id="catsFixed"></ul>
+    <h4 class="cat-section">Tuyas</h4>
+    <p class="hint" id="catsEmpty" hidden>Aún no tienes categorías propias</p>
+    <ul class="cat-list" id="catsCustom"></ul>
+    <div class="sheet-actions">
+      <button class="btn btn-primary" id="catNewBtn">➕ Nueva categoría</button>
+    </div>
+    <p class="hint cat-limit" id="catsLimit" hidden>Máximo 20 categorías</p>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" id="catsCloseBtn">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hoja nueva / editar categoría. La última del documento: se abre encima de las demás
+     (también de la del gasto, con "➕ Nueva"). -->
+<div class="sheet-bg" id="catEditBg">
+  <div class="sheet" role="dialog" aria-labelledby="catEditTitle">
+    <h3 id="catEditTitle">Nueva categoría</h3>
+    <div class="field">
+      <label for="cName">Nombre</label>
+      <input id="cName" maxlength="30" autocomplete="off" aria-describedby="cNameError">
+      <p class="field-error" id="cNameError" hidden></p>
+    </div>
+    <fieldset class="field picker">
+      <legend>Icono</legend>
+      <div class="opts" id="cIcons"></div>
+    </fieldset>
+    <fieldset class="field picker">
+      <legend>Color</legend>
+      <div class="opts" id="cColors"></div>
+    </fieldset>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" id="cCancelBtn">Cancelar</button>
+      <button class="btn btn-primary" id="cSaveBtn">Guardar</button>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn btn-danger" id="cDeleteBtn" hidden>Borrar categoría</button>
     </div>
   </div>
 </div>

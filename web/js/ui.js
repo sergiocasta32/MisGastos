@@ -1,8 +1,8 @@
 // Vista: pinta el estado y lee formularios. No sabe nada de Firebase.
 import {
-  CATEGORIES, MONTHS, budgetStatus, categoryById, centsToInput, compareTotals, filterByCategory,
-  formatCents, monthAccessibilityLabel, parseEurosToCents, parseIsoDate, periodRange, shiftDate,
-  todayIso, yearSeries,
+  CATEGORY_COLORS, CATEGORY_ICONS, MAX_CUSTOM_CATEGORIES, MONTHS, allCategories, budgetStatus,
+  centsToInput, compareTotals, filterByCategory, formatCents, monthAccessibilityLabel,
+  parseEurosToCents, parseIsoDate, periodRange, resolveCategory, shiftDate, todayIso, yearSeries,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,10 +22,16 @@ const byNewest = (a, b) => b.date.localeCompare(a.date) || b.createdMs - a.creat
 
 const sumCents = (gastos) => gastos.reduce((sum, g) => sum + g.amountCents, 0);
 
-export function render(state) {
+export function render(appState) {
+  // Hasta tener las categorías, el periodo se pinta como "cargando": si no, un gasto de una
+  // categoría propia se vería un instante como "Otros" y luego saltaría a la suya.
+  const state = appState.categories.status === 'loading'
+    ? { ...appState, gastos: [], loading: true }
+    : appState;
   const {
     view, cur, gastos, loading, loadFailed, previousGastos, categoryFilter,
   } = state;
+  const categories = allCategories(state.categories.custom);
   $('periodLabel').textContent = view === 'month'
     ? `${MONTHS[cur.getMonth()]} ${cur.getFullYear()}`
     : String(cur.getFullYear());
@@ -54,14 +60,26 @@ export function render(state) {
     : null, key);
   renderBudget(state, total, key);
   renderYearChart(state);
-  renderCategories(items, total, key, categoryFilter);
+  renderCategories(items, total, key, categoryFilter, categories);
   // La lista va filtrada; el total, la comparación, el presupuesto, el gráfico y la barra usan el
   // periodo entero.
-  const filterName = categoryFilter ? categoryById(categoryFilter).name : null;
+  const filterName = categoryFilter ? resolveCategory(categoryFilter, categories).name : null;
   renderFilterLine(filterName);
   // El filtro forma parte de la clave de la lista: ponerlo o quitarlo no anima filas como nuevas.
-  renderList(filterByCategory(items, categoryFilter), loading, `${key}:${categoryFilter ?? ''}`, filterName);
+  renderList(
+    filterByCategory(items, categoryFilter, categories),
+    loading,
+    `${key}:${categoryFilter ?? ''}`,
+    filterName,
+    categories,
+  );
+  // Si hay hojas abiertas que muestran categorías, se ponen al día (p. ej. llega una nueva).
+  refreshCategoryViews(categories, canAddCategory(state));
 }
+
+/** Si se puede crear otra categoría: ya cargadas y por debajo del máximo. */
+export const canAddCategory = ({ categories }) => categories.status !== 'loading'
+  && categories.custom.length < MAX_CUSTOM_CATEGORIES;
 
 const ENTER_CLASSES = ['enter-forward', 'enter-backward', 'enter-fade'];
 
@@ -255,18 +273,20 @@ let lastCatsKey = null;
 
 /**
  * "Por categoría": una barra repartida por colores y debajo un chip por categoría (icono,
- * nombre, importe) de mayor a menor. Los tramos de la barra van en el orden FIJO de CATEGORIES:
- * así cada categoría ocupa siempre su sitio y, si cambia su importe, su tramo cambia de ancho
- * suave (transición CSS) en vez de saltar de posición. Para que haya transición, la barra se
- * crea una vez por periodo (con sus anchos finales: la primera carga no se anima) y luego solo
- * se actualizan los anchos. Los chips se repintan siempre, sin animación.
+ * nombre, importe) de mayor a menor. Los tramos de la barra van en el orden de `categories`
+ * (fijas + propias): así cada categoría ocupa siempre su sitio y, si cambia su importe, su tramo
+ * cambia de ancho suave (transición CSS) en vez de saltar de posición. Para que haya transición,
+ * la barra se crea una vez por periodo y lista de categorías (con sus anchos finales: la primera
+ * carga no se anima) y luego solo se actualizan los anchos. Los chips se repintan siempre.
  * Los chips son botones: filtran la lista por su categoría; el de `filter` sale marcado.
+ * Nombres e iconos de las propias los escribe el usuario: van siempre por escapeHtml.
  */
-function renderCategories(items, total, key, filter) {
+function renderCategories(items, total, key, filter, categories) {
   const cats = $('cats');
   const byCat = new Map();
   items.forEach((g) => {
-    const id = categoryById(g.category).id; // un id desconocido cuenta como "otros", como en su icono
+    // Un id desconocido (categoría borrada) cuenta como "otros", como en su icono.
+    const { id } = resolveCategory(g.category, categories);
     byCat.set(id, (byCat.get(id) ?? 0) + g.amountCents);
   });
   if (!byCat.size) {
@@ -275,11 +295,13 @@ function renderCategories(items, total, key, filter) {
     return;
   }
 
-  if (key !== lastCatsKey || !cats.querySelector('.share-bar')) {
+  // Crear, borrar o cambiar el color de una categoría rehace la barra (sin animar).
+  const barKey = `${key}|${categories.map((c) => `${c.id}${c.color}`).join(',')}`;
+  if (barKey !== lastCatsKey || !cats.querySelector('.share-bar')) {
     cats.innerHTML = '<h2>Por categoría</h2><div class="share-bar">'
-      + CATEGORIES.map((c) => `<i data-cat="${c.id}" style="background:${c.color}"></i>`).join('')
+      + categories.map((c) => `<i data-cat="${escapeHtml(c.id)}" style="background:${c.color}"></i>`).join('')
       + '</div><div class="chips"></div>';
-    lastCatsKey = key;
+    lastCatsKey = barKey;
   }
   let anyBefore = false;
   cats.querySelectorAll('.share-bar i').forEach((segment) => {
@@ -293,8 +315,8 @@ function renderCategories(items, total, key, filter) {
 
   const ordered = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
   cats.querySelector('.chips').innerHTML = ordered.map(([id, cents]) => {
-    const c = categoryById(id);
-    return `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${id === filter}" style="--cat:${c.color}"><span class="ci" aria-hidden="true">${c.icon}</span>${c.name} <b>${formatCents(cents)}</b></button>`;
+    const c = resolveCategory(id, categories);
+    return `<button type="button" class="chip" data-cat="${escapeHtml(c.id)}" aria-pressed="${id === filter}" style="--cat:${c.color}"><span class="ci" aria-hidden="true">${escapeHtml(c.icon)}</span>${escapeHtml(c.name)} <b>${formatCents(cents)}</b></button>`;
   }).join('');
 }
 
@@ -302,7 +324,7 @@ function renderCategories(items, total, key, filter) {
 function renderFilterLine(filterName) {
   const line = $('filterLine');
   line.hidden = !filterName;
-  if (filterName) $('filterName').textContent = `Solo ${filterName}`;
+  if (filterName) $('filterName').textContent = `Solo ${filterName}`; // textContent: sin HTML
 }
 
 /**
@@ -312,7 +334,7 @@ function renderFilterLine(filterName) {
  */
 let lastList = { key: null, loaded: false, ids: new Set() };
 
-function renderList(items, loading, key, filterName) {
+function renderList(items, loading, key, filterName, categories) {
   const list = $('movs');
   const canAnimate = lastList.key === key && lastList.loaded;
   const previousIds = lastList.ids; // se guarda antes de sustituir lastList
@@ -321,18 +343,18 @@ function renderList(items, loading, key, filterName) {
 
   if (!items.length) {
     if (loading) list.innerHTML = '<div class="empty">Cargando…</div>';
-    else if (filterName) list.innerHTML = `<div class="empty">No hay gastos de ${filterName} en este periodo.</div>`;
+    else if (filterName) list.innerHTML = `<div class="empty">No hay gastos de ${escapeHtml(filterName)} en este periodo.</div>`;
     else list.innerHTML = '<div class="empty">No hay gastos en este periodo.<br>Pulsa + para añadir el primero.</div>';
     return;
   }
   list.innerHTML = items.map((g) => {
-    const c = categoryById(g.category);
+    const c = resolveCategory(g.category, categories);
     const d = parseIsoDate(g.date);
     const day = `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3).toLowerCase()}`;
     const pending = g.pending ? ' · <span class="pending">sin sincronizar</span>' : '';
     return `<div class="mov${isNew(g.id) ? ' enter' : ''}" data-id="${escapeHtml(g.id)}" role="button" tabindex="0" title="Editar">
-      <span class="ico" style="background:${c.color}">${c.icon}</span>
-      <span class="mid"><div class="t">${escapeHtml(g.concept)}</div><div class="d">${c.name} · ${day}${pending}</div></span>
+      <span class="ico" style="background:${c.color}">${escapeHtml(c.icon)}</span>
+      <span class="mid"><div class="t">${escapeHtml(g.concept)}</div><div class="d">${escapeHtml(c.name)} · ${day}${pending}</div></span>
       <span class="amt">${formatCents(g.amountCents)}</span>
       <button class="del" data-id="${escapeHtml(g.id)}" title="Borrar" aria-label="Borrar">×</button>
     </div>`;
@@ -372,21 +394,52 @@ function closeBackdrop(id) {
   el.classList.add('closing');
 }
 
+// ---------- "+ Añadir" desplegable (Gasto / Categoría) ----------
+
+export const isFabOpen = () => $('addBtn').getAttribute('aria-expanded') === 'true';
+
+/** Despliega o recoge los dos botones (la animación está en styles.css). */
+export function setFabOpen(open) {
+  $('addBtn').setAttribute('aria-expanded', String(open));
+  $('addBtn').setAttribute('aria-label', open ? 'Cerrar' : 'Añadir');
+  $('fabActions').classList.toggle('open', open);
+  $('fabScrim').classList.toggle('open', open);
+  if (open) $('addGastoBtn').focus({ preventScroll: true });
+}
+
 // ---------- Hoja de añadir / editar ----------
 
 let editingId = null;
 
-/** Sin argumento: nuevo gasto. Con un gasto: modo edición. */
-export function openSheet(gasto = null) {
+/** Valor de la opción "➕ Nueva" del selector de categoría (no es una categoría). */
+export const NEW_CATEGORY_OPTION = '__new__';
+
+/**
+ * Rellena el selector de categoría con `categories` y, al final, "➕ Nueva" (desactivada con
+ * "Máximo 20 categorías" si no caben más). Deja elegida `selected` si existe; si no, "Otros".
+ */
+function fillCategorySelect(categories, canAdd, selected) {
+  const select = $('fCat');
+  select.innerHTML = categories
+    .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon)} ${escapeHtml(c.name)}</option>`)
+    .join('')
+    + `<option value="${NEW_CATEGORY_OPTION}"${canAdd ? '' : ' disabled'}>${canAdd ? '➕ Nueva' : 'Máximo 20 categorías'}</option>`;
+  select.value = resolveCategory(selected, categories).id;
+  select.dataset.previous = select.value; // para volver a ella si se elige "➕ Nueva"
+}
+
+/**
+ * Sin gasto: nuevo. Con un gasto: modo edición; si su categoría ya no existe, sale elegida
+ * "Otros", que es como se ve el gasto.
+ */
+export function openSheet(gasto, categories, canAdd) {
   editingId = gasto?.id ?? null;
   $('sheetTitle').textContent = gasto ? 'Editar gasto' : 'Nuevo gasto';
   $('deleteBtn').hidden = !gasto;
-  $('fCat').innerHTML = CATEGORIES
-    .map((c) => `<option value="${c.id}">${c.icon} ${c.name}</option>`).join('');
+  fillCategorySelect(categories, canAdd, gasto?.category ?? 'comida');
   $('fConcept').value = gasto?.concept ?? '';
   $('fAmount').value = gasto ? centsToInput(gasto.amountCents) : '';
   $('fDate').value = gasto?.date ?? todayIso();
-  $('fCat').value = gasto?.category ?? CATEGORIES[0].id;
   $('fAmount').classList.remove('invalid');
   openBackdrop('sheetBg');
   if (!gasto) setTimeout(() => $('fConcept').focus(), 50);
@@ -394,6 +447,116 @@ export function openSheet(gasto = null) {
 
 export const closeSheet = () => closeBackdrop('sheetBg');
 export const editingGastoId = () => editingId;
+
+/** Tras elegir "➕ Nueva" en el selector: vuelve a la categoría que había. */
+export function revertCategorySelect() {
+  $('fCat').value = $('fCat').dataset.previous;
+}
+
+/** Recuerda la categoría elegida a mano (para revertCategorySelect). */
+export function rememberCategorySelect() {
+  if ($('fCat').value !== NEW_CATEGORY_OPTION) $('fCat').dataset.previous = $('fCat').value;
+}
+
+/**
+ * Deja elegida en el gasto la categoría recién creada con "➕ Nueva". Puede que su opción aún no
+ * esté (la lista llega por onSnapshot): entonces se añade antes de "➕ Nueva".
+ */
+export function pickSheetCategory(category) {
+  const select = $('fCat');
+  if (![...select.options].some((o) => o.value === category.id)) {
+    const option = new Option(`${category.icon} ${category.name}`, category.id); // texto, sin HTML
+    select.add(option, select.options[select.options.length - 1]);
+  }
+  select.value = category.id;
+  select.dataset.previous = category.id;
+}
+
+const isOpen = (id) => $(id).classList.contains('open') && !$(id).classList.contains('closing');
+
+/** Pone al día lo que muestra categorías en las hojas abiertas (las llama render()). */
+function refreshCategoryViews(categories, canAdd) {
+  if (isOpen('sheetBg')) fillCategorySelect(categories, canAdd, $('fCat').dataset.previous);
+  if (isOpen('catsBg')) renderCategoriesSheet(categories, canAdd);
+}
+
+// ---------- Hoja de categorías (lista) ----------
+
+const categoryItem = (c) => `<span class="ico" style="background:${c.color}" aria-hidden="true">${escapeHtml(c.icon)}</span><span class="name">${escapeHtml(c.name)}</span>`;
+
+/** Fijas (solo para ver) y tuyas (botón que la edita), más el botón de nueva y el límite. */
+function renderCategoriesSheet(categories, canAdd) {
+  const custom = categories.filter((c) => c.createdMs !== undefined);
+  $('catsFixed').innerHTML = categories
+    .filter((c) => c.createdMs === undefined)
+    .map((c) => `<li>${categoryItem(c)}</li>`).join('');
+  $('catsCustom').innerHTML = custom
+    .map((c) => `<li><button type="button" data-id="${escapeHtml(c.id)}" aria-label="Editar ${escapeHtml(c.name)}">${categoryItem(c)}<span aria-hidden="true">✏️</span></button></li>`)
+    .join('');
+  $('catsEmpty').hidden = custom.length > 0;
+  $('catNewBtn').disabled = !canAdd;
+  $('catsLimit').hidden = canAdd || custom.length === 0;
+}
+
+export function openCategoriesSheet(categories, canAdd) {
+  renderCategoriesSheet(categories, canAdd);
+  openBackdrop('catsBg');
+}
+
+export const closeCategoriesSheet = () => closeBackdrop('catsBg');
+
+// ---------- Hoja de nueva / editar categoría ----------
+
+/**
+ * `category`: la que se edita, o null para una nueva (entonces icono = el primero y color =
+ * `defaultColor`). Los iconos y colores son radios: teclado y lector de pantalla sin más.
+ */
+export function openCategoryEditor(category, defaultColor) {
+  const icon = category?.icon ?? CATEGORY_ICONS[0];
+  const color = category?.color ?? defaultColor;
+  $('catEditTitle').textContent = category ? 'Editar categoría' : 'Nueva categoría';
+  $('cName').value = category?.name ?? '';
+  $('cDeleteBtn').hidden = !category;
+  showCategoryNameError(null);
+  $('cIcons').innerHTML = CATEGORY_ICONS.map((i) => `<label class="opt"><input type="radio" name="cIcon" value="${i}"${i === icon ? ' checked' : ''} aria-label="${i}"><span>${i}</span></label>`).join('');
+  $('cColors').innerHTML = CATEGORY_COLORS.map((c, n) => `<label class="opt color" style="--c:${c}"><input type="radio" name="cColor" value="${c}"${c === color ? ' checked' : ''} aria-label="Color ${n + 1}"><span></span></label>`).join('');
+  paintIconPicks();
+  openBackdrop('catEditBg');
+  setTimeout(() => $('cName').focus(), 50);
+}
+
+/** El icono elegido se ve sobre el color elegido: así se ve cómo quedará. */
+function paintIconPicks() {
+  const color = document.querySelector('input[name="cColor"]:checked')?.value;
+  $('cIcons').style.setProperty('--pick', color ?? 'var(--accent)');
+}
+$('cColors').addEventListener('change', paintIconPicks);
+
+export const closeCategoryEditor = () => closeBackdrop('catEditBg');
+
+/** Lo elegido en la hoja: { name, icon, color } (el nombre sin recortar: lo valida app.js). */
+export function readCategoryEditor() {
+  return {
+    name: $('cName').value,
+    icon: document.querySelector('input[name="cIcon"]:checked')?.value ?? CATEGORY_ICONS[0],
+    color: document.querySelector('input[name="cColor"]:checked')?.value ?? CATEGORY_COLORS[0],
+  };
+}
+
+const NAME_ERRORS = {
+  empty: 'Escribe un nombre',
+  tooLong: 'Máximo 30 caracteres',
+  duplicate: 'Ya existe una categoría con ese nombre',
+};
+
+/** `code`: 'empty' | 'tooLong' | 'duplicate', o null para quitar el error. */
+export function showCategoryNameError(code) {
+  $('cNameError').hidden = !code;
+  $('cNameError').textContent = code ? NAME_ERRORS[code] : '';
+  $('cName').classList.toggle('invalid', Boolean(code));
+  $('cName').setAttribute('aria-invalid', String(Boolean(code)));
+  if (code) $('cName').focus();
+}
 
 /** Devuelve { id, gasto } listo para guardar, o null si el importe no es válido. */
 export function readSheet() {

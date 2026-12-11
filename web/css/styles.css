@@ -245,6 +245,34 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .btn-danger{background:var(--danger-soft);color:var(--danger)}
 .btn-small{flex:none;padding:8px 12px;font-size:.85rem}
 .hint{color:var(--muted);font-size:.88rem;margin:0 0 14px}
+.hint[hidden]{display:none}
+
+/* categorías propias: hoja de lista y hoja de nueva/editar */
+.menu-links{margin:0 0 14px}
+.cat-section{font-size:.75rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
+.cat-list{list-style:none;margin:0;padding:0}
+.cat-list li{display:flex;align-items:center;gap:12px;min-height:48px}
+.cat-list .ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:#fff;flex:none}
+.cat-list .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat-list button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;background:none;border:none;padding:0;color:var(--fg);font:inherit;text-align:left;cursor:pointer;border-radius:10px}
+.cat-list button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cat-limit{text-align:center;margin-top:6px}
+.field-error{color:var(--danger);font-size:.82rem;margin:5px 0 0}
+.field-error[hidden]{display:none}
+.picker{border:none;padding:0;margin:0 0 12px}
+.picker legend{font-size:.8rem;color:var(--muted);font-weight:600;margin-bottom:5px;padding:0}
+.opts{display:flex;flex-wrap:wrap;gap:4px}
+/* Cada opción es un radio de verdad (teclado y lector de pantalla gratis), oculto a la vista;
+   se ve su <span>. 48 px: el mínimo cómodo para el dedo. */
+.opt{position:relative;width:48px;height:48px;cursor:pointer}
+.opt input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.opt span{width:100%;height:100%;display:grid;place-items:center;border-radius:12px;background:var(--surface-2);font-size:1.35rem;pointer-events:none}
+.opt input:checked + span{background:var(--pick, var(--accent))}
+.opt input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
+.opt.color span{border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 4px var(--surface)}
+/* El color elegido lleva ✓ y un aro: no se distingue solo por el color. */
+.opt.color input:checked + span{background:var(--c);box-shadow:inset 0 0 0 2px var(--surface),0 0 0 3px var(--fg)}
+.opt.color input:checked + span::after{content:"✓";color:#fff;font-weight:700;font-size:1rem}
 
 /* cuenta (menú) */
 .account{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line)}
@@ -271,8 +299,27 @@ body:not([data-auth="out"]) .login{display:none}
 .undo-toast button{background:none;border:none;color:inherit;text-decoration:underline;text-underline-offset:3px;font-family:var(--font);font-weight:700;font-size:.88rem;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;padding:4px 2px}
 .undo-toast button:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}
 
+/* "+ Añadir" desplegable: el + gira hasta ser ×, el fondo se oscurece un poco y suben dos
+   botones escalonados (primero Gasto, el más cercano; luego Categoría). Cerrado, no se ven ni
+   se pueden enfocar (visibility). La curva final con rebote suave da el "pop". */
+.fab-plus{display:inline-block;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+.fab[aria-expanded="true"] .fab-plus{transform:rotate(135deg)}
+.fab-scrim{position:fixed;inset:0;background:rgba(10,12,16,.35);opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s;z-index:19}
+.fab-scrim.open{opacity:1;visibility:visible;transition:opacity .2s}
+.fab-actions{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(22px + 54px + 12px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:flex-end;gap:10px;z-index:20;pointer-events:none}
+.fab-mini{display:flex;align-items:center;gap:8px;height:48px;padding:0 18px;border:none;border-radius:14px;font-family:var(--font);font-size:1rem;font-weight:600;cursor:pointer;color:#fff;background:linear-gradient(to bottom,var(--grad-top),var(--grad-seam),var(--grad-bottom));box-shadow:0 4px 14px rgba(31,85,70,.4);
+  opacity:0;visibility:hidden;transform:translateY(14px) scale(.6);transform-origin:right center;
+  transition:opacity .15s,transform .15s,visibility 0s .15s}
+.fab-mini span{font-size:1.15rem;line-height:1}
+.fab-mini-small{height:40px;padding:0 14px;font-size:.88rem;color:var(--fg);background:var(--surface);box-shadow:var(--shadow-float)}
+.fab-mini-small span{font-size:1rem}
+.fab-mini:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+.fab-actions.open .fab-mini{opacity:1;visibility:visible;transform:none;pointer-events:auto;
+  transition:opacity .2s,transform .3s cubic-bezier(.34,1.56,.64,1)}
+.fab-actions.open .fab-mini-small{transition-delay:.06s}
+
 /* "Reducir movimiento" del sistema: todo instantáneo. Duración casi 0 y no "none" a propósito:
    así las animaciones siguen terminando y animationend llega (las hojas se cierran bien). */
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;transition-delay:0s!important}
 }
