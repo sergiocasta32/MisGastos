@@ -14,6 +14,11 @@
     <string name="gastos_menu">Menú</string>
     <string name="gastos_sign_out">Cerrar sesión</string>
     <string name="gastos_add">Añadir</string>
+    <string name="add_gasto">Gasto</string>
+    <string name="add_category">Categoría</string>
+    <string name="add_close">Cerrar</string>
+    <string name="add_expanded">Desplegado</string>
+    <string name="add_collapsed">Plegado</string>
     <string name="gastos_mode_month">Mensual</string>
     <string name="gastos_mode_year">Anual</string>
     <string name="gastos_previous_period">Periodo anterior</string>

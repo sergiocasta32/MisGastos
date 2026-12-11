@@ -12,16 +12,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -68,7 +66,6 @@ import com.sergiocv.misgastos.ui.categories.CategoriesViewModel
 import com.sergiocv.misgastos.ui.categories.CategorySaveResult
 import com.sergiocv.misgastos.ui.categories.CategorySheet
 import com.sergiocv.misgastos.model.ViewMode
-import com.sergiocv.misgastos.ui.theme.fullBrush
 import com.sergiocv.misgastos.ui.theme.headerBrush
 import com.sergiocv.misgastos.ui.theme.misGastosColors
 import kotlinx.coroutines.launch
@@ -173,6 +170,7 @@ fun GastosRoute(
             onToggleCategory = viewModel::toggleCategory,
             onClearFilter = viewModel::clearCategoryFilter,
             onAdd = viewModel::openNew,
+            onAddCategory = { categoriesViewModel.openNew() },
             onEdit = viewModel::openEdit,
             onBudgetClick = viewModel::openBudget,
             onOpenCategories = { showCategories = true },
@@ -237,6 +235,7 @@ fun GastosScreen(
     onToggleCategory: (String) -> Unit,
     onClearFilter: () -> Unit,
     onAdd: () -> Unit,
+    onAddCategory: () -> Unit,
     onEdit: (Gasto) -> Unit,
     onBudgetClick: () -> Unit,
     onOpenCategories: () -> Unit,
@@ -246,104 +245,101 @@ fun GastosScreen(
     // semantics { } no es @Composable: el texto se lee antes, aquí.
     val changeThemeLabel = stringResource(R.string.gastos_change_theme)
     val brand = misGastosColors()
-    Scaffold(
-        containerColor = brand.screenBackground,
-        topBar = {
-            // Parte FIJA de la cabecera, sobre la mitad de arriba del degradado. El degradado se
-            // pinta también detrás de la barra de estado (la app es edge-to-edge); la TopAppBar ya
-            // deja ese hueco por sí sola. Todo lo de dentro, en blanco.
-            CompositionLocalProvider(LocalContentColor provides Color.White) {
-                Column(Modifier.background(brand.headerBrush())) {
-                    TopAppBar(
-                        title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Medium) },
-                        actions = {
-                            IconButton(
-                                onClick = onToggleTheme,
-                                modifier = Modifier.semantics { contentDescription = changeThemeLabel },
-                            ) {
-                                Text("◐", fontSize = 20.sp)
-                            }
-                            AccountMenu(email = email, onOpenCategories = onOpenCategories, onSignOut = onSignOut)
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent,
-                            titleContentColor = Color.White,
-                            actionIconContentColor = Color.White,
-                        ),
-                    )
-                    // Fijos: no se mueven al cambiar de periodo (tanda 6).
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        ModeSelector(
-                            selected = state.period.mode,
-                            onModeChange = onModeChange,
-                            activeTextColor = brand.gradientTop,
+    // "+ Añadir" desplegado (Gasto / Categoría). rememberSaveable: sobrevive al giro.
+    var addExpanded by rememberSaveable { mutableStateOf(false) }
+    // Box: AddMenu se pinta encima del Scaffold entero (su fondo oscuro tapa también la cabecera).
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = brand.screenBackground,
+            topBar = {
+                // Parte FIJA de la cabecera, sobre la mitad de arriba del degradado. El degradado se
+                // pinta también detrás de la barra de estado (la app es edge-to-edge); la TopAppBar ya
+                // deja ese hueco por sí sola. Todo lo de dentro, en blanco.
+                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                    Column(Modifier.background(brand.headerBrush())) {
+                        TopAppBar(
+                            title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Medium) },
+                            actions = {
+                                IconButton(
+                                    onClick = onToggleTheme,
+                                    modifier = Modifier.semantics { contentDescription = changeThemeLabel },
+                                ) {
+                                    Text("◐", fontSize = 20.sp)
+                                }
+                                AccountMenu(email = email, onOpenCategories = onOpenCategories, onSignOut = onSignOut)
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent,
+                                titleContentColor = Color.White,
+                                actionIconContentColor = Color.White,
+                            ),
                         )
-                        PeriodNavigator(label = state.period.label, onShift = onShift)
+                        // Fijos: no se mueven al cambiar de periodo (tanda 6).
+                        Column(Modifier.padding(horizontal = 16.dp)) {
+                            ModeSelector(
+                                selected = state.period.mode,
+                                onModeChange = onModeChange,
+                                activeTextColor = brand.gradientTop,
+                            )
+                            PeriodNavigator(label = state.period.label, onShift = onShift)
+                        }
                     }
                 }
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            // Fondo transparente y degradado propio. La sombra va en el MISMO modificador que el
-            // degradado (shadow y luego background): si fuera la elevación del FAB, su sombra se
-            // pintaría encima del degradado y lo oscurecería.
-            ExtendedFloatingActionButton(
-                onClick = onAdd,
-                icon = { Text("+", fontSize = 22.sp) },
-                text = { Text(stringResource(R.string.gastos_add)) },
-                shape = FabShape,
-                containerColor = Color.Transparent,
-                contentColor = Color.White,
-                elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            // El botón de verdad es AddMenu, encima de todo (ver abajo). Aquí solo queda un hueco de su
+            // alto: así el Scaffold sigue sacando los avisos (Snackbar) por encima del botón.
+            floatingActionButton = { Spacer(Modifier.size(width = 1.dp, height = AddButtonHeight)) },
+        ) { innerPadding ->
+            // transitionSpec no es @Composable: los 32 dp se pasan a píxeles aquí, fuera.
+            val slidePx = with(LocalDensity.current) { PERIOD_SLIDE.roundToPx() }
+            Column(
                 modifier = Modifier
-                    .shadow(6.dp, FabShape)
-                    .background(brand.fullBrush(), FabShape),
-            )
-        },
-    ) { innerPadding ->
-        // transitionSpec no es @Composable: los 32 dp se pasan a píxeles aquí, fuera.
-        val slidePx = with(LocalDensity.current) { PERIOD_SLIDE.roundToPx() }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            AnimatedContent(
-                targetState = state,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                // Solo un periodo distinto es "otro contenido": si cambian los datos del mismo
-                // periodo (llega la caché, se añade un gasto), no hay transición.
-                contentKey = { it.period },
-                transitionSpec = {
-                    val enterSpec = tween<IntOffset>(PERIOD_ENTER_MS)
-                    val fade = fadeIn(tween(PERIOD_ENTER_MS))
-                    val enter = when (periodTransition(initialState.period, targetState.period)) {
-                        PeriodTransition.FORWARD -> slideInHorizontally(enterSpec) { slidePx } + fade
-                        PeriodTransition.BACKWARD -> slideInHorizontally(enterSpec) { -slidePx } + fade
-                        PeriodTransition.FADE -> fade
-                    }
-                    // Solo entrada: el periodo viejo desaparece en el acto. Si se desvaneciera,
-                    // durante un instante se leería "‹ Enero ›" encima de los datos de diciembre.
-                    enter togetherWith ExitTransition.None
-                },
-                label = "period",
-            ) { periodState ->
-                // Ojo: periodState, NUNCA state. Cada contenido pinta SU periodo; con state, el
-                // contenido que entra y el que sale pintarían los mismos datos.
-                PeriodContent(
-                    state = periodState,
-                    onMonthClick = onMonthClick,
-                    onToggleYear = onToggleYear,
-                    onToggleCategory = onToggleCategory,
-                    onClearFilter = onClearFilter,
-                    onEdit = onEdit,
-                    onBudgetClick = onBudgetClick,
-                )
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                AnimatedContent(
+                    targetState = state,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    // Solo un periodo distinto es "otro contenido": si cambian los datos del mismo
+                    // periodo (llega la caché, se añade un gasto), no hay transición.
+                    contentKey = { it.period },
+                    transitionSpec = {
+                        val enterSpec = tween<IntOffset>(PERIOD_ENTER_MS)
+                        val fade = fadeIn(tween(PERIOD_ENTER_MS))
+                        val enter = when (periodTransition(initialState.period, targetState.period)) {
+                            PeriodTransition.FORWARD -> slideInHorizontally(enterSpec) { slidePx } + fade
+                            PeriodTransition.BACKWARD -> slideInHorizontally(enterSpec) { -slidePx } + fade
+                            PeriodTransition.FADE -> fade
+                        }
+                        // Solo entrada: el periodo viejo desaparece en el acto. Si se desvaneciera,
+                        // durante un instante se leería "‹ Enero ›" encima de los datos de diciembre.
+                        enter togetherWith ExitTransition.None
+                    },
+                    label = "period",
+                ) { periodState ->
+                    // Ojo: periodState, NUNCA state. Cada contenido pinta SU periodo; con state, el
+                    // contenido que entra y el que sale pintarían los mismos datos.
+                    PeriodContent(
+                        state = periodState,
+                        onMonthClick = onMonthClick,
+                        onToggleYear = onToggleYear,
+                        onToggleCategory = onToggleCategory,
+                        onClearFilter = onClearFilter,
+                        onEdit = onEdit,
+                        onBudgetClick = onBudgetClick,
+                    )
+                }
             }
         }
+        AddMenu(
+            expanded = addExpanded,
+            onExpandedChange = { addExpanded = it },
+            onAddGasto = onAdd,
+            onAddCategory = onAddCategory,
+        )
     }
 }
 
@@ -352,8 +348,6 @@ private const val PERIOD_ENTER_MS = 250
 
 /** Cuánto se desplaza el contenido al entrar: corto, no la pantalla entera. */
 private val PERIOD_SLIDE = 32.dp
-
-private val FabShape = RoundedCornerShape(16.dp)
 
 /** Botón ⋯ de la barra superior: menú con el correo, "Categorías" y "Cerrar sesión". */
 @Composable
