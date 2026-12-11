@@ -25,7 +25,12 @@ service cloud.firestore {
             && g.keys().hasAll(['concept', 'amountCents', 'category', 'date'])
             && g.concept is string && g.concept.size() > 0 && g.concept.size() <= 100
             && g.amountCents is int && g.amountCents > 0 && g.amountCents <= 100000000
-            && g.category in ['comida', 'casa', 'transporte', 'ocio', 'salud', 'compras', 'otros']
+            && g.category is string
+            // Una de las 7 fijas o el id de una categoría propia. No se comprueba que exista:
+            // así se puede crear un gasto sin conexión con una categoría recién creada, y los
+            // gastos de una categoría borrada se pueden seguir guardando.
+            && (g.category in ['comida', 'casa', 'transporte', 'ocio', 'salud', 'compras', 'otros']
+                || g.category.matches('^[A-Za-z0-9]{20}$'))
             && g.date is string && g.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
         }
 
@@ -46,6 +51,27 @@ service cloud.firestore {
         allow read: if isOwner();
         allow delete: if isOwner() && canWrite();
         allow create, update: if isOwner() && canWrite() && isValidBudget(request.resource.data);
+      }
+
+      // Categorías propias: un documento por categoría, con el id automático de Firestore.
+      // Las 7 fijas viven en el código de los clientes, no aquí.
+      match /categories/{catId} {
+
+        function isValidCategory(c) {
+          return c.keys().hasOnly(['name', 'icon', 'color', 'createdAt', 'updatedAt'])
+            && c.keys().hasAll(['name', 'icon', 'color'])
+            && c.name is string && c.name.size() > 0 && c.name.size() <= 30
+            && c.icon is string && c.icon.size() > 0 && c.icon.size() <= 8
+            && c.color is string && c.color.matches('^#[0-9a-f]{6}$')
+            && (!('createdAt' in c) || c.createdAt is timestamp)
+            && (!('updatedAt' in c) || c.updatedAt is timestamp);
+        }
+
+        allow read: if isOwner();
+        allow delete: if isOwner() && canWrite();
+        allow create, update: if isOwner() && canWrite()
+          && catId.matches('^[A-Za-z0-9]{20}$')
+          && isValidCategory(request.resource.data);
       }
     }
 
