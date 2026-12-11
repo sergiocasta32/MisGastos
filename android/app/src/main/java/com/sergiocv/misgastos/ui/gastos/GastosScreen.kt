@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,9 +86,8 @@ fun GastosRoute(
     val categoriesState by categoriesViewModel.uiState.collectAsStateWithLifecycle()
 
     // Pantalla "Categorías" encima de la principal, sin librería de navegación: un booleano que
-    // sobrevive al giro. El botón Atrás del sistema la cierra (BackHandler).
+    // sobrevive al giro. Se sale con ← o con el botón Atrás del sistema (BackHandler, más abajo).
     var showCategories by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showCategories) { showCategories = false }
 
     // Id de la categoría recién creada con "➕ Nueva" desde la hoja del gasto, hasta que la hoja
     // la deja elegida.
@@ -129,24 +129,47 @@ fun GastosRoute(
 
     // Avisos de categorías: salen en la pantalla que se esté viendo (cada una tiene su Snackbar).
     val categoriesSnackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    /** Muestra un aviso de categorías en [host]; si es "borrada", con Deshacer. */
+    fun showCategoryMessage(host: SnackbarHostState, message: CategoriesMessage) {
+        scope.launch {
+            host.currentSnackbarData?.dismiss()
+            when (message) {
+                is CategoriesMessage.Error -> host.showSnackbar(resources.getString(message.textRes))
+                CategoriesMessage.Deleted -> {
+                    val result = host.showSnackbar(
+                        message = resources.getString(R.string.category_deleted),
+                        actionLabel = resources.getString(R.string.undo),
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) categoriesViewModel.undoDelete()
+                }
+            }
+        }
+    }
+
+    // Último aviso mostrado en Categorías, para poder pasarlo a la pantalla principal al salir.
+    var lastCategoriesMessage by remember { mutableStateOf<CategoriesMessage?>(null) }
+
+    // Al salir de Categorías, su aviso pendiente se pasa a la pantalla principal (con Deshacer
+    // y su tiempo desde cero). El tiempo de un aviso lo cuenta su SnackbarHost, que deja de
+    // existir al salir: si se dejara ahí, se quedaría congelado y reaparecería la próxima vez que
+    // se entrase en Categorías.
+    val leaveCategories = {
+        val pending = categoriesSnackbar.currentSnackbarData
+        val message = lastCategoriesMessage
+        pending?.dismiss()
+        showCategories = false
+        if (pending != null && message != null) showCategoryMessage(snackbarHostState, message)
+    }
+    BackHandler(enabled = showCategories, onBack = leaveCategories)
     val currentShowCategories by rememberUpdatedState(showCategories)
     LaunchedEffect(categoriesViewModel) {
         categoriesViewModel.messages.collect { message ->
-            val host = if (currentShowCategories) categoriesSnackbar else snackbarHostState
-            launch {
-                host.currentSnackbarData?.dismiss()
-                when (message) {
-                    is CategoriesMessage.Error -> host.showSnackbar(resources.getString(message.textRes))
-                    CategoriesMessage.Deleted -> {
-                        val result = host.showSnackbar(
-                            message = resources.getString(R.string.category_deleted),
-                            actionLabel = resources.getString(R.string.undo),
-                            duration = SnackbarDuration.Short,
-                        )
-                        if (result == SnackbarResult.ActionPerformed) categoriesViewModel.undoDelete()
-                    }
-                }
-            }
+            val onCategories = currentShowCategories
+            if (onCategories) lastCategoriesMessage = message
+            showCategoryMessage(if (onCategories) categoriesSnackbar else snackbarHostState, message)
         }
     }
 
@@ -154,7 +177,7 @@ fun GastosRoute(
         CategoriesScreen(
             state = categoriesState,
             snackbarHostState = categoriesSnackbar,
-            onBack = { showCategories = false },
+            onBack = leaveCategories,
             onNew = { categoriesViewModel.openNew() },
             onEdit = categoriesViewModel::openEdit,
         )
