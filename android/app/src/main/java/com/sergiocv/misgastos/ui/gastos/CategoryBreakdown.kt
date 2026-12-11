@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,19 +48,21 @@ private const val SHARE_ANIM_MS = 250
  * "Por categoría" del rediseño B: una barra repartida por colores (qué parte del total se lleva
  * cada categoría) y debajo un chip por categoría con icono, nombre e importe (de mayor a menor).
  * [animate] = false en la primera carga del periodo: entonces nada se anima.
- * Tocar un chip filtra la lista de movimientos por esa categoría ([onToggle]); [selected] es la
- * categoría del filtro (null = sin filtro), que sale marcada.
+ * Tocar un chip filtra la lista de movimientos por esa categoría ([onToggle], con su id);
+ * [selected] es el id del filtro (null = sin filtro), que sale marcado.
+ * [categories] es la lista vigente (fijas + propias): da el orden de los tramos de la barra.
  */
 @Composable
 fun CategorySummary(
     byCategory: List<CategoryTotal>,
+    categories: List<Category>,
     animate: Boolean,
-    selected: Category?,
-    onToggle: (Category) -> Unit,
+    selected: String?,
+    onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
-        ShareBar(byCategory, animate)
+        ShareBar(byCategory, categories, animate)
         Spacer(Modifier.height(10.dp))
         FlowRow(
             // Si aparece o desaparece un chip, la tarjeta crece o encoge suave.
@@ -70,8 +73,8 @@ fun CategorySummary(
             byCategory.forEach { item ->
                 CategoryChip(
                     item = item,
-                    selected = item.category == selected,
-                    onClick = { onToggle(item.category) },
+                    selected = item.category.id == selected,
+                    onClick = { onToggle(item.category.id) },
                 )
             }
         }
@@ -79,12 +82,12 @@ fun CategorySummary(
 }
 
 /**
- * Barra repartida. Los tramos van en el orden FIJO de [Category] (no por importe): así cada
+ * Barra repartida. Los tramos van en el orden de [categories] (no por importe): así cada
  * categoría ocupa siempre su sitio y, si cambia su importe, su tramo cambia de ancho suave en
  * vez de saltar de posición. Las categorías sin gastos no ocupan sitio.
  */
 @Composable
-private fun ShareBar(byCategory: List<CategoryTotal>, animate: Boolean) {
+private fun ShareBar(byCategory: List<CategoryTotal>, categories: List<Category>, animate: Boolean) {
     val total = byCategory.sumOf { it.cents }.coerceAtLeast(1L)
     val spec = if (animate) tween<Float>(SHARE_ANIM_MS) else snap()
     BoxWithConstraints(
@@ -98,15 +101,18 @@ private fun ShareBar(byCategory: List<CategoryTotal>, animate: Boolean) {
         val barWidth = maxWidth
         Row(Modifier.fillMaxSize()) {
             var anyBefore = false
-            Category.entries.forEach { category ->
-                val cents = byCategory.firstOrNull { it.category == category }?.cents ?: 0L
-                // Se llama para TODAS las categorías, en el mismo orden, aunque su tramo no se
-                // pinte: Compose identifica cada animación por su posición en la composición.
-                val fraction by animateFloatAsState(
-                    targetValue = cents.toFloat() / total,
-                    animationSpec = spec,
-                    label = "share-${category.id}",
-                )
+            categories.forEach { category ->
+                // key: Compose identifica cada animación por su id y no por su posición, así que
+                // crear o borrar una categoría propia no mezcla las animaciones de las demás.
+                // Se llama para TODAS las categorías aunque su tramo no se pinte.
+                val fraction by key(category.id) {
+                    val cents = byCategory.firstOrNull { it.category == category }?.cents ?: 0L
+                    animateFloatAsState(
+                        targetValue = cents.toFloat() / total,
+                        animationSpec = spec,
+                        label = "share-${category.id}",
+                    )
+                }
                 if (fraction > 0f) {
                     Box(
                         Modifier
@@ -175,8 +181,9 @@ private fun CategorySummaryPreview() {
                 CategoryTotal(Category.COMIDA, 21500, 19),
                 CategoryTotal(Category.OCIO, 12019, 11),
             ),
+            categories = Category.FIXED,
             animate = false,
-            selected = Category.COMIDA,
+            selected = Category.COMIDA.id,
             onToggle = {},
             modifier = Modifier.padding(16.dp),
         )

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Gasto
+import com.sergiocv.misgastos.model.resolveCategory
 import com.sergiocv.misgastos.ui.theme.misGastosColors
 
 /**
@@ -47,7 +48,7 @@ fun PeriodContent(
     state: GastosUiState,
     onMonthClick: (Int) -> Unit,
     onToggleYear: (Int) -> Unit,
-    onToggleCategory: (Category) -> Unit,
+    onToggleCategory: (String) -> Unit,
     onClearFilter: () -> Unit,
     onEdit: (Gasto) -> Unit,
     onBudgetClick: () -> Unit,
@@ -56,7 +57,7 @@ fun PeriodContent(
     val summary = state.summary
     // La lista va filtrada por categoría; el total y "Por categoría" usan el periodo entero.
     val items = state.listItems
-    val filter = state.categoryFilter
+    val filter = state.categoryFilter?.let { resolveCategory(it, state.categories) }
     // Las filas solo se animan con el periodo ya cargado: la primera carga no anima ninguna
     // (si no, al llegar los datos entrarían todas a la vez). LaunchedEffect corre DESPUÉS de
     // pintar, así que el primer pintado con datos aún sale sin animación. Como AnimatedContent
@@ -127,6 +128,7 @@ fun PeriodContent(
             items(items, key = { it.id }) { gasto ->
                 GastoRow(
                     gasto = gasto,
+                    category = state.categoryOf(gasto),
                     onClick = { onEdit(gasto) },
                     modifier = rowAnimation(rowsReady).padding(horizontal = 16.dp, vertical = 3.dp),
                 )
@@ -147,7 +149,7 @@ private fun FloatingCard(
     animate: Boolean,
     onMonthClick: (Int) -> Unit,
     onToggleYear: (Int) -> Unit,
-    onToggleCategory: (Category) -> Unit,
+    onToggleCategory: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -168,6 +170,7 @@ private fun FloatingCard(
             )
             CategorySummary(
                 byCategory = byCategory,
+                categories = state.categories,
                 animate = animate,
                 selected = state.categoryFilter,
                 onToggle = onToggleCategory,

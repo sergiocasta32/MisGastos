@@ -21,7 +21,7 @@ class GastoMapperTest {
 
     @Test
     fun validDocument_becomesGasto() {
-        val expected = Gasto("a", "Cena", 3450L, Category.OCIO, LocalDate.of(2026, 12, 8), 10L, false)
+        val expected = Gasto("a", "Cena", 3450L, Category.OCIO.id, LocalDate.of(2026, 12, 8), 10L, false)
         assertEquals(expected, map(ok))
     }
 
@@ -31,8 +31,15 @@ class GastoMapperTest {
     }
 
     @Test
-    fun unknownCategory_becomesOtros() {
-        assertEquals(Category.OTROS, map(ok + ("category" to "viajes"))!!.category)
+    fun customCategoryId_isKeptAsIs() {
+        // Puede ser una categoría propia: se resuelve al pintar, no aquí.
+        assertEquals("aB3dE5gH7jK9mN1pQ3sT", map(ok + ("category" to "aB3dE5gH7jK9mN1pQ3sT"))!!.categoryId)
+    }
+
+    @Test
+    fun missingOrNonTextCategory_isOtros() {
+        assertEquals("otros", map(ok - "category")!!.categoryId)
+        assertEquals("otros", map(ok + ("category" to 7L))!!.categoryId)
     }
 
     @Test
@@ -57,7 +64,7 @@ class GastoMapperTest {
 
     @Test
     fun toFields_usesIdsAndIsoDate() {
-        val input = GastoInput("Cena", 3450L, Category.OCIO, LocalDate.of(2026, 12, 8))
+        val input = GastoInput("Cena", 3450L, Category.OCIO.id, LocalDate.of(2026, 12, 8))
         val expected = mapOf(
             "concept" to "Cena",
             "amountCents" to 3450L,

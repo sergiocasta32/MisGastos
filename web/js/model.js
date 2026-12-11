@@ -1,7 +1,12 @@
 // Modelo de dominio: categorías, importes, fechas y validación.
 // Las reglas de validación replican las de firestore.rules (fuente de verdad).
 
-export const CATEGORIES = [
+// ---------- Categorías ----------
+// Una categoría es { id, name, icon, color, createdMs? }: las 7 fijas viven aquí (sin createdMs)
+// y las propias del usuario en users/{uid}/categories (con createdMs). Igual que Category.kt.
+
+/** Las 7 fijas, en el orden en que se muestran ("Otros" siempre la última). */
+export const FIXED_CATEGORIES = [
   { id: 'comida', name: 'Comida', color: '#e0813a', icon: '🍽' },
   { id: 'casa', name: 'Hogar', color: '#2f6d5b', icon: '🏠' },
   { id: 'transporte', name: 'Transporte', color: '#3a6ea0', icon: '🚗' },
@@ -11,17 +16,77 @@ export const CATEGORIES = [
   { id: 'otros', name: 'Otros', color: '#6b7280', icon: '•' },
 ];
 
-const CATEGORY_BY_ID = new Map(CATEGORIES.map((c) => [c.id, c]));
-export const isCategory = (id) => CATEGORY_BY_ID.has(id);
-export const categoryById = (id) => CATEGORY_BY_ID.get(id) ?? CATEGORY_BY_ID.get('otros');
+const OTROS = FIXED_CATEGORIES[FIXED_CATEGORIES.length - 1];
+const FIXED_IDS = new Set(FIXED_CATEGORIES.map((c) => c.id));
+
+/** Largo máximo del nombre de una propia (como en firestore.rules) y cuántas puede haber. */
+export const CATEGORY_NAME_MAX = 30;
+export const MAX_CUSTOM_CATEGORIES = 20;
+const ICON_MAX = 8; // un emoji puede ocupar varios caracteres
+
+/** Iconos y colores que se pueden elegir (los mismos valores que Android). */
+export const CATEGORY_ICONS = ['🐶', '🎁', '📚', '🛫', '💡', '👶', '🎓', '💼', '🎾', '🎮', '☕', '📱', '🧾', '🎵', '💈', '🌱'];
+export const CATEGORY_COLORS = ['#1f8a8a', '#c2477f', '#5b5fc7', '#4f8a2f', '#8a5a3c', '#2a8fbd', '#8e2c48', '#a855c7'];
+
+/** Id que puede llevar un gasto: uno fijo o el id automático de Firestore de una propia. */
+const CUSTOM_ID_RE = /^[A-Za-z0-9]{20}$/;
+export const isCategoryId = (id) => typeof id === 'string' && (FIXED_IDS.has(id) || CUSTOM_ID_RE.test(id));
+
+/**
+ * Lista completa en el orden en que se muestra: las 6 primeras fijas, las propias por orden de
+ * creación (a igualdad, por id) y "Otros" la última.
+ */
+export function allCategories(custom) {
+  const sorted = [...custom].sort((a, b) => a.createdMs - b.createdMs || a.id.localeCompare(b.id));
+  return [...FIXED_CATEGORIES.slice(0, -1), ...sorted, OTROS];
+}
+
+/** Id guardado en un gasto → su categoría. Desconocido (p. ej. borrada) o null → "Otros". */
+export const resolveCategory = (id, categories) => categories.find((c) => c.id === id) ?? OTROS;
+
+/** "  Máscotas" → "mascotas": sin espacios de los lados, en minúsculas y sin tildes. */
+const comparableName = (name) => name.trim().toLowerCase().normalize('NFD').replace(/\p{Mn}+/gu, '');
+
+/**
+ * Comprueba el nombre de una propia. Devuelve null si vale, o 'empty' | 'tooLong' | 'duplicate'.
+ * `editingId`: la que se está editando (su propio nombre no cuenta como repetido).
+ */
+export function validateCategoryName(name, categories, editingId) {
+  const trimmed = name.trim();
+  if (!trimmed) return 'empty';
+  if (trimmed.length > CATEGORY_NAME_MAX) return 'tooLong';
+  const key = comparableName(trimmed);
+  return categories.some((c) => c.id !== editingId && comparableName(c.name) === key) ? 'duplicate' : null;
+}
+
+/** Color que se propone al crear una: el primero de la paleta que no use ninguna propia. */
+export function defaultCategoryColor(custom) {
+  const used = new Set(custom.map((c) => c.color));
+  return CATEGORY_COLORS.find((color) => !used.has(color)) ?? CATEGORY_COLORS[0];
+}
+
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/;
+
+/**
+ * Datos de un documento de categoría → categoría propia, o null si el nombre o el icono no
+ * valen. Un color que no sea #rrggbb usa el gris de "Otros". Igual que categoryFromFields.
+ */
+export function categoryFromData(id, data, createdMs) {
+  if (!data || typeof data.name !== 'string' || typeof data.icon !== 'string') return null;
+  const name = data.name.trim();
+  if (!name || name.length > CATEGORY_NAME_MAX) return null;
+  if (!data.icon || data.icon.length > ICON_MAX) return null;
+  const color = typeof data.color === 'string' && HEX_COLOR_RE.test(data.color) ? data.color : OTROS.color;
+  return { id, name, icon: data.icon, color, createdMs };
+}
 
 /**
  * Filtro de la lista de movimientos: sin `categoryId` (null) devuelve los mismos gastos; si no,
- * solo los de esa categoría, en el mismo orden. Un id desconocido cuenta como "otros", como en
- * sus chips. Igual que filterByCategory en Android.
+ * solo los de esa categoría, en el mismo orden. Compara la categoría ya resuelta: filtrar por
+ * "otros" incluye los gastos de categorías que ya no existen. Igual que filterByCategory en Android.
  */
-export const filterByCategory = (gastos, categoryId) => (categoryId
-  ? gastos.filter((g) => categoryById(g.category).id === categoryId)
+export const filterByCategory = (gastos, categoryId, categories) => (categoryId
+  ? gastos.filter((g) => resolveCategory(g.category, categories).id === categoryId)
   : gastos);
 
 export const MONTHS = [
@@ -229,7 +294,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export function isValidGasto(g) {
   return typeof g.concept === 'string' && g.concept.length > 0 && g.concept.length <= CONCEPT_MAX
     && Number.isInteger(g.amountCents) && g.amountCents > 0 && g.amountCents <= MAX_CENTS
-    && isCategory(g.category)
+    && isCategoryId(g.category)
     && typeof g.date === 'string' && DATE_RE.test(g.date);
 }
 
@@ -249,10 +314,67 @@ export function normalizeImported(raw) {
   const data = {
     concept: String(raw.concept ?? '').trim().slice(0, CONCEPT_MAX) || 'Gasto',
     amountCents,
-    category: isCategory(category) ? category : 'otros',
+    category: isCategoryId(category) ? category : 'otros',
     date: raw.date,
   };
   if (!isValidGasto(data)) return null;
   const id = typeof raw.id === 'string' && ID_RE.test(raw.id) ? raw.id : null;
   return { id, data };
+}
+
+/**
+ * Prepara una copia de seguridad para importarla. `parsed` es el JSON pegado: el formato nuevo
+ * { categories: [...], gastos: [...] } o el antiguo (solo la lista de gastos). `existingCustom`
+ * son las categorías propias que ya tiene el usuario. Las categorías del fichero, en orden de
+ * creación:
+ * - con el mismo id que una que ya existe → se queda la que hay (no se reescribe ni se mueve);
+ * - con el nombre de otra (fija, propia o ya aceptada del fichero) → no se crea; sus gastos pasan
+ *   a esa otra;
+ * - si ya no caben (máximo 20 propias) o sus datos no valen → no se crea; sus gastos, a "otros";
+ * - si no → se crea con su id y su createdMs (así conserva su sitio).
+ * Devuelve { categories: [{ id, data, createdMs }], gastos: [{ id, data }], skippedGastos }, o
+ * null si el JSON no tiene ninguno de los dos formatos.
+ */
+export function planImport(parsed, existingCustom) {
+  const rawGastos = Array.isArray(parsed) ? parsed : parsed?.gastos;
+  if (!Array.isArray(rawGastos)) return null;
+  const rawCategories = Array.isArray(parsed?.categories) ? parsed.categories : [];
+
+  const known = allCategories(existingCustom); // contra la que se comparan ids y nombres
+  let customCount = existingCustom.length;
+  const remap = new Map(); // id del fichero → id con el que se guardan sus gastos
+  const categories = [];
+
+  const ordered = [...rawCategories].sort((a, b) => (a?.createdMs ?? 0) - (b?.createdMs ?? 0));
+  ordered.forEach((raw) => {
+    const id = raw?.id;
+    if (typeof id !== 'string' || !CUSTOM_ID_RE.test(id)) return; // sin id válido: nada que remapear
+    if (existingCustom.some((c) => c.id === id)) return; // ya existe: sus gastos conservan el id
+    const createdMs = Number.isFinite(raw.createdMs) ? raw.createdMs : null;
+    const category = categoryFromData(id, raw, createdMs ?? 0);
+    if (!category) {
+      remap.set(id, 'otros');
+      return;
+    }
+    const sameName = known.find((c) => comparableName(c.name) === comparableName(category.name));
+    if (sameName) {
+      remap.set(id, sameName.id);
+      return;
+    }
+    if (customCount >= MAX_CUSTOM_CATEGORIES) {
+      remap.set(id, 'otros');
+      return;
+    }
+    customCount += 1;
+    known.push(category);
+    categories.push({
+      id, data: { name: category.name, icon: category.icon, color: category.color }, createdMs,
+    });
+  });
+
+  const gastos = rawGastos.map(normalizeImported).filter(Boolean);
+  gastos.forEach(({ data }) => {
+    if (remap.has(data.category)) data.category = remap.get(data.category);
+  });
+  return { categories, gastos, skippedGastos: rawGastos.length - gastos.length };
 }

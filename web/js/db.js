@@ -1,4 +1,4 @@
-// Acceso a datos: users/{uid}/gastos y users/{uid}/settings/budget. Es el "repositorio" de la web.
+// Acceso a datos: users/{uid}/gastos, users/{uid}/categories y users/{uid}/settings/budget. Es el "repositorio" de la web.
 //
 // Ojo con las escrituras: con la caché offline, setDoc/updateDoc/deleteDoc/commit
 // aplican el cambio en local al instante (onSnapshot lo ve ya), pero su promesa
@@ -9,7 +9,7 @@ import {
   collection, db, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query,
   serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
 } from './firebase.js';
-import { budgetFromData } from './model.js';
+import { budgetFromData, categoryFromData } from './model.js';
 
 const gastosRef = (uid) => collection(db, 'users', uid, 'gastos');
 const budgetRef = (uid) => doc(db, 'users', uid, 'settings', 'budget');
@@ -108,31 +108,117 @@ export function clearBudget(uid) {
   return deleteDoc(budgetRef(uid));
 }
 
-/** Todos los gastos del usuario, en el formato del modelo (sin timestamps). */
-export async function exportGastos(uid) {
-  const snap = await getDocs(gastosRef(uid));
-  return snap.docs
+// ---------- Categorías propias: users/{uid}/categories/{id} (las fijas viven en model.js) ----------
+
+const categoriesRef = (uid) => collection(db, 'users', uid, 'categories');
+
+/**
+ * Categorías propias en tiempo real: onData recibe la lista de las válidas (categoryFromData
+ * descarta las que no lo son). Devuelve la función para dejar de escuchar.
+ */
+export function watchCategories(uid, onData, onError) {
+  return onSnapshot(
+    categoriesRef(uid),
+    (snap) => onData(snap.docs
+      .map((d) => {
+        // 'estimate': una recién creada aún no tiene la hora del servidor; usa la local.
+        const data = d.data({ serverTimestamps: 'estimate' });
+        return categoryFromData(d.id, data, data.createdAt?.toMillis() ?? Date.now());
+      })
+      .filter(Boolean)),
+    onError,
+  );
+}
+
+/**
+ * Id para una categoría nueva, sin escribir nada (doc() sin id genera uno de 20 caracteres, como
+ * exigen las reglas). Así se conoce al momento, también sin conexión.
+ */
+export const newCategoryId = (uid) => doc(categoriesRef(uid)).id;
+
+/** `data` = { name, icon, color }. */
+export function createCategory(uid, id, data) {
+  return setDoc(doc(categoriesRef(uid), id), {
+    ...data,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Cambia nombre, icono y color; createdAt (su orden) no se toca. */
+export function updateCategory(uid, id, data) {
+  return updateDoc(doc(categoriesRef(uid), id), { ...data, updatedAt: serverTimestamp() });
+}
+
+/** Borra la categoría; sus gastos no se tocan (se verán como "Otros"). */
+export function deleteCategory(uid, id) {
+  return deleteDoc(doc(categoriesRef(uid), id));
+}
+
+/** Deshacer: la vuelve a crear con su MISMO id y su fecha de creación (vuelve a su sitio). */
+export function restoreCategory(uid, category) {
+  const {
+    id, name, icon, color, createdMs,
+  } = category;
+  return setDoc(doc(categoriesRef(uid), id), {
+    name,
+    icon,
+    color,
+    createdAt: createdMs > 0 ? Timestamp.fromMillis(createdMs) : serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Copia de seguridad: { categories, gastos } en el formato del modelo. Las categorías propias,
+ * por orden de creación y con createdMs (al importarlas conservan su sitio); los gastos, por fecha.
+ */
+export async function exportData(uid) {
+  const [categoriesSnap, gastosSnap] = await Promise.all([
+    getDocs(categoriesRef(uid)),
+    getDocs(gastosRef(uid)),
+  ]);
+  const categories = categoriesSnap.docs
+    .map((d) => {
+      const {
+        name, icon, color, createdAt,
+      } = d.data();
+      return {
+        id: d.id, name, icon, color, createdMs: createdAt?.toMillis() ?? null,
+      };
+    })
+    .sort((a, b) => (a.createdMs ?? 0) - (b.createdMs ?? 0));
+  const gastos = gastosSnap.docs
     .map((d) => {
       const { concept, amountCents, category, date } = d.data();
       return { id: d.id, concept, amountCents, category, date };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
+  return { categories, gastos };
 }
 
 const BATCH_LIMIT = 500; // máximo de operaciones por batch en Firestore
 
 /**
- * Escribe gastos ya normalizados ({ id, data }) con batches.
- * Con id → set sobre ese documento (reimportar no duplica). Sin id → documento nuevo.
+ * Escribe una copia ya preparada por planImport ({ categories, gastos }) con batches. Primero las
+ * categorías (con su id y su fecha de creación) y después los gastos.
+ * Gasto con id → set sobre ese documento (reimportar no duplica). Sin id → documento nuevo.
  */
-export function importGastos(uid, items) {
+export function importData(uid, { categories, gastos }) {
+  const writes = [
+    ...categories.map(({ id, data, createdMs }) => [doc(categoriesRef(uid), id), {
+      ...data,
+      createdAt: createdMs > 0 ? Timestamp.fromMillis(createdMs) : serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }]),
+    ...gastos.map(({ id, data }) => [id ? doc(gastosRef(uid), id) : doc(gastosRef(uid)), {
+      ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }]),
+  ];
   const commits = [];
-  for (let i = 0; i < items.length; i += BATCH_LIMIT) {
+  for (let i = 0; i < writes.length; i += BATCH_LIMIT) {
     const batch = writeBatch(db);
-    for (const { id, data } of items.slice(i, i + BATCH_LIMIT)) {
-      const ref = id ? doc(gastosRef(uid), id) : doc(gastosRef(uid));
-      batch.set(ref, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    }
+    writes.slice(i, i + BATCH_LIMIT).forEach(([ref, data]) => batch.set(ref, data));
     commits.push(batch.commit());
   }
   return Promise.all(commits);

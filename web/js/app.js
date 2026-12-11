@@ -1,12 +1,14 @@
 // Orquestador: estado de la app + conexión entre la UI y los datos.
 import { signInWithGoogle, signOutUser, watchAuth } from './auth.js';
 import {
-  clearBudget, createGasto, deleteGasto, exportGastos, importGastos, restoreGasto, saveBudget,
-  updateGasto, watchBudget, watchGastos, watchOldestDate,
+  clearBudget, createCategory, createGasto, deleteCategory, deleteGasto, exportData, importData,
+  newCategoryId, restoreCategory, restoreGasto, saveBudget, updateCategory, updateGasto, watchBudget,
+  watchCategories, watchGastos, watchOldestDate,
 } from './db.js';
 import {
-  availableYears, defaultComparedYears, normalizeImported, parseIsoDate, periodRange,
-  periodTransition, shiftDate, toggleComparedYear, yearSeries,
+  allCategories, availableYears, defaultCategoryColor, defaultComparedYears, planImport,
+  parseIsoDate, periodRange, periodTransition, shiftDate, toggleComparedYear,
+  validateCategoryName, yearSeries,
 } from './model.js';
 import * as ui from './ui.js';
 
@@ -37,7 +39,20 @@ const state = {
   // ---- Presupuesto mensual (depende del usuario, no del periodo) ----
   budget: { status: 'loading', cents: null }, // status: 'loading' | 'ok' | 'failed'; cents null = sin presupuesto
   unsubscribeBudget: null,
+  // ---- Categorías propias (dependen del usuario, no del periodo) ----
+  categories: { status: 'loading', custom: [] }, // status: 'loading' | 'ok' | 'failed'
+  unsubscribeCategories: null,
+  lastDeletedCategory: null, // última categoría borrada, mientras se puede deshacer
 };
+
+/** Lista completa (fijas + propias) en el orden en que se muestra. */
+const currentCategories = () => allCategories(state.categories.custom);
+
+/**
+ * Hoja de categoría abierta: { category } (null = nueva) y `forGasto` (abierta con "➕ Nueva"
+ * desde la hoja del gasto: al guardar, la nueva queda elegida en él). null = cerrada.
+ */
+let categoryEditor = null;
 
 const render = () => ui.render(state);
 
@@ -57,6 +72,14 @@ watchAuth((user) => {
   state.unsubscribeBudget = null;
   state.budget = { status: 'loading', cents: null };
   ui.closeBudgetSheet();
+  state.unsubscribeCategories?.();
+  state.unsubscribeCategories = null;
+  state.categories = { status: 'loading', custom: [] };
+  state.lastDeletedCategory = null;
+  categoryEditor = null;
+  ui.closeCategoryEditor();
+  ui.closeCategoriesSheet();
+  ui.setFabOpen(false);
   state.user = user;
   state.shownPeriod = null; // al entrar, el primer periodo aparece sin animación
   state.categoryFilter = null; // cada sesión empieza sin filtro
@@ -90,6 +113,24 @@ watchAuth((user) => {
     (error) => {
       console.error(error);
       state.budget = { status: 'failed', cents: null };
+      render();
+    },
+  );
+  // Las categorías propias, también toda la sesión. Si falla, solo consola: se sigue con las
+  // fijas (sus gastos se ven como "Otros").
+  state.unsubscribeCategories = watchCategories(
+    user.uid,
+    (custom) => {
+      state.categories = { status: 'ok', custom };
+      // Si se ha borrado (aquí o en otro dispositivo) la categoría del filtro, el filtro se quita.
+      if (state.categoryFilter && !currentCategories().some((c) => c.id === state.categoryFilter)) {
+        state.categoryFilter = null;
+      }
+      render();
+    },
+    (error) => {
+      console.error(error);
+      state.categories = { status: 'failed', custom: [] };
       render();
     },
   );
@@ -276,9 +317,39 @@ $('themeBtn').onclick = () => {
 
 // ---------- Añadir / editar / borrar ----------
 
-$('addBtn').onclick = () => ui.openSheet();
+/** Hoja del gasto: sin gasto, uno nuevo; con un gasto, editarlo. */
+const openGastoSheet = (gasto = null) => ui.openSheet(gasto, currentCategories(), ui.canAddCategory(state));
+
+// "+ Añadir" despliega dos botones: Gasto (lo de siempre) y Categoría (abre "Nueva categoría").
+$('addBtn').onclick = () => ui.setFabOpen(!ui.isFabOpen());
+$('fabScrim').onclick = () => ui.setFabOpen(false);
+$('addGastoBtn').onclick = () => {
+  ui.setFabOpen(false);
+  openGastoSheet();
+};
+$('addCategoryBtn').onclick = () => {
+  ui.setFabOpen(false);
+  openCategoryEditor(null, false);
+};
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && ui.isFabOpen()) {
+    ui.setFabOpen(false);
+    $('addBtn').focus();
+  }
+});
+
 $('cancelBtn').onclick = ui.closeSheet;
 $('sheetBg').onclick = (e) => { if (e.target === e.currentTarget) ui.closeSheet(); };
+
+// "➕ Nueva" en el selector de categoría: vuelve a la que había y abre "Nueva categoría" encima.
+$('fCat').onchange = () => {
+  if ($('fCat').value !== ui.NEW_CATEGORY_OPTION) {
+    ui.rememberCategorySelect();
+    return;
+  }
+  ui.revertCategorySelect();
+  openCategoryEditor(null, true);
+};
 
 $('saveBtn').onclick = () => {
   const result = ui.readSheet();
@@ -324,13 +395,13 @@ $('movs').onclick = (e) => {
   const del = e.target.closest('.del');
   if (del) { deleteNow(del.dataset.id); return; }
   const row = e.target.closest('.mov');
-  if (row) ui.openSheet(state.gastos.find((g) => g.id === row.dataset.id));
+  if (row) openGastoSheet(state.gastos.find((g) => g.id === row.dataset.id));
 };
 $('movs').onkeydown = (e) => {
   // Solo con el foco en la fila: Enter sobre su × es borrar (lo hace el click), no editar.
   const row = e.target.closest('.mov');
   if (row && e.target === row && e.key === 'Enter') {
-    ui.openSheet(state.gastos.find((g) => g.id === row.dataset.id));
+    openGastoSheet(state.gastos.find((g) => g.id === row.dataset.id));
   }
 };
 
@@ -360,6 +431,89 @@ $('filterClear').onclick = () => {
   focusCategoryChip(id);
 };
 
+// ---------- Categorías propias ----------
+
+/**
+ * Abre la hoja de categoría: `category` para editarla o null para una nueva (si aún caben).
+ * `forGasto`: abierta con "➕ Nueva" desde la hoja del gasto.
+ */
+function openCategoryEditor(category, forGasto) {
+  if (!category && !ui.canAddCategory(state)) {
+    // Sin cargar aún, nada; con 20 ya, se dice por qué no se abre (el botón no se queda callado).
+    if (state.categories.status !== 'loading') ui.toast('Máximo 20 categorías');
+    return;
+  }
+  categoryEditor = { category, forGasto };
+  ui.openCategoryEditor(category, defaultCategoryColor(state.categories.custom));
+}
+
+function closeCategoryEditor() {
+  categoryEditor = null;
+  ui.closeCategoryEditor();
+}
+
+// Menú ⋯ → Categorías: la hoja con la lista (sustituye a la del menú).
+$('catsMenuBtn').onclick = () => {
+  ui.closeMenu();
+  ui.openCategoriesSheet(currentCategories(), ui.canAddCategory(state));
+};
+$('catsCloseBtn').onclick = ui.closeCategoriesSheet;
+$('catsBg').onclick = (e) => { if (e.target === e.currentTarget) ui.closeCategoriesSheet(); };
+$('catNewBtn').onclick = () => openCategoryEditor(null, false);
+$('catsCustom').onclick = (e) => {
+  const button = e.target.closest('button[data-id]');
+  const category = button && state.categories.custom.find((c) => c.id === button.dataset.id);
+  if (category) openCategoryEditor(category, false);
+};
+
+$('cCancelBtn').onclick = closeCategoryEditor;
+$('catEditBg').onclick = (e) => { if (e.target === e.currentTarget) closeCategoryEditor(); };
+$('cName').oninput = () => ui.showCategoryNameError(null);
+
+/**
+ * Guarda sin esperar al servidor (como los gastos). El id de una nueva se conoce ya, sin
+ * conexión: así puede quedar elegida en el gasto que se estaba apuntando.
+ */
+$('cSaveBtn').onclick = () => {
+  if (!categoryEditor) return;
+  const { category, forGasto } = categoryEditor;
+  const { name, icon, color } = ui.readCategoryEditor();
+  const error = validateCategoryName(name, currentCategories(), category?.id ?? null);
+  if (error) {
+    ui.showCategoryNameError(error);
+    return;
+  }
+  const data = { name: name.trim(), icon, color };
+  const id = category?.id ?? newCategoryId(state.user.uid);
+  const write = category
+    ? updateCategory(state.user.uid, id, data)
+    : createCategory(state.user.uid, id, data);
+  write.catch(reportError('No se pudo guardar la categoría'));
+  closeCategoryEditor();
+  if (forGasto) ui.pickSheetCategory({ id, ...data });
+};
+
+/** Borra sin preguntar y ofrece "Deshacer". Sus gastos no se tocan (se verán como "Otros"). */
+$('cDeleteBtn').onclick = () => {
+  const category = categoryEditor?.category;
+  if (!category) return;
+  closeCategoryEditor();
+  state.lastDeletedCategory = category;
+  deleteCategory(state.user.uid, category.id).catch(reportError('No se pudo borrar la categoría'));
+  // Si caduca por tiempo o por otro aviso, se olvida solo ESTA (como con los gastos).
+  ui.undoToast('Categoría borrada', undoDeleteCategory, () => {
+    if (state.lastDeletedCategory === category) state.lastDeletedCategory = null;
+  });
+};
+
+/** Vuelve a crear la última borrada con su id y su fecha. Un segundo toque no hace nada. */
+function undoDeleteCategory() {
+  const category = state.lastDeletedCategory;
+  if (!category) return;
+  state.lastDeletedCategory = null;
+  restoreCategory(state.user.uid, category).catch(reportError('No se pudo recuperar la categoría'));
+}
+
 // ---------- Presupuesto mensual ----------
 
 // Todo el bloque abre la hoja (delegación: su contenido se repinta). Con teclado, su botón.
@@ -386,7 +540,7 @@ $('bClearBtn').onclick = () => {
 $('menuBtn').onclick = () => {
   ui.openMenu(state.user.email);
   ui.setDataBox('Cargando…');
-  exportGastos(state.user.uid)
+  exportData(state.user.uid)
     .then((gastos) => ui.setDataBox(JSON.stringify(gastos, null, 2)))
     .catch((error) => {
       ui.setDataBox('');
@@ -406,18 +560,20 @@ $('copyBtn').onclick = async () => {
 };
 
 $('loadBtn').onclick = () => {
+  // Hacen falta las categorías que ya hay para decidir qué se crea y qué se junta.
+  if (state.categories.status === 'loading') { ui.flashButton('loadBtn', 'Cargando…'); return; }
   let parsed;
   try { parsed = JSON.parse(ui.getDataBox()); } catch { parsed = null; }
-  const list = Array.isArray(parsed) ? parsed : null;
-  if (!list) { ui.flashButton('loadBtn', 'JSON no válido'); return; }
+  const plan = planImport(parsed, state.categories.custom);
+  if (!plan) { ui.flashButton('loadBtn', 'JSON no válido'); return; }
+  if (!plan.gastos.length && !plan.categories.length) { ui.flashButton('loadBtn', 'Nada que importar'); return; }
 
-  const items = list.map(normalizeImported).filter(Boolean);
-  if (!items.length) { ui.flashButton('loadBtn', 'Nada que importar'); return; }
-
-  importGastos(state.user.uid, items).catch(reportError('Error al importar en Firestore'));
-  const skipped = list.length - items.length;
+  importData(state.user.uid, plan).catch(reportError('Error al importar en Firestore'));
   ui.closeMenu();
-  ui.toast(`Importados ${items.length} gastos${skipped ? ` · ${skipped} descartados por no ser válidos` : ''}`);
+  const cats = plan.categories.length;
+  ui.toast(`Importados ${plan.gastos.length} gastos`
+    + `${cats ? ` y ${cats} categoría${cats > 1 ? 's' : ''}` : ''}`
+    + `${plan.skippedGastos ? ` · ${plan.skippedGastos} descartados por no ser válidos` : ''}`);
 };
 
 // ---------- PWA ----------

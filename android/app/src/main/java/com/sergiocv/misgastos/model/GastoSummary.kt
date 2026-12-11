@@ -20,15 +20,18 @@ data class GastoSummary(
     val countLabel: String,
 )
 
-/** Calcula el resumen del periodo, igual que render() en web/js/ui.js. */
-fun summarize(gastos: List<Gasto>): GastoSummary {
+/**
+ * Calcula el resumen del periodo, igual que render() en web/js/ui.js. [categories] es la lista
+ * vigente (fijas + propias): con ella se resuelve la categoría de cada gasto (desconocida → Otros).
+ */
+fun summarize(gastos: List<Gasto>, categories: List<Category>): GastoSummary {
     val items = gastos.sortedWith(
         compareByDescending<Gasto> { it.date }.thenByDescending { it.createdMs },
     )
     val total = items.sumOf { it.amountCents }
 
     val byCategory = items
-        .groupBy { it.category }
+        .groupBy { resolveCategory(it.categoryId, categories) }
         .map { (category, list) ->
             val cents = list.sumOf { it.amountCents }
             CategoryTotal(category, cents, percentOf(cents, total))

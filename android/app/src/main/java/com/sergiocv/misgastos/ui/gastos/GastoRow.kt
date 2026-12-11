@@ -41,7 +41,7 @@ private val IconShape = RoundedCornerShape(12.dp)
  * así el efecto de pulsación respeta las esquinas redondeadas.
  */
 @Composable
-fun GastoRow(gasto: Gasto, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun GastoRow(gasto: Gasto, category: Category, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val notSynced = stringResource(R.string.row_not_synced)
     Row(
         modifier = modifier
@@ -57,10 +57,10 @@ fun GastoRow(gasto: Gasto, onClick: () -> Unit, modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .size(36.dp)
-                .background(Color(gasto.category.colorArgb), IconShape),
+                .background(Color(category.colorArgb), IconShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(gasto.category.icon, color = Color.White)
+            Text(category.icon, color = Color.White)
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -72,7 +72,7 @@ fun GastoRow(gasto: Gasto, onClick: () -> Unit, modifier: Modifier = Modifier) {
             )
             Text(
                 buildString {
-                    append(gasto.category.label)
+                    append(category.label)
                     append(" · ")
                     append(gasto.date.shortLabel())
                     if (gasto.pending) append(" · ").append(notSynced)
@@ -94,7 +94,8 @@ fun GastoRow(gasto: Gasto, onClick: () -> Unit, modifier: Modifier = Modifier) {
 private fun GastoRowPreview() {
     MisGastosTheme {
         GastoRow(
-            Gasto("1", "Alquiler", 78000, Category.CASA, LocalDate.of(2026, 12, 5), 0, pending = true),
+            Gasto("1", "Alquiler", 78000, Category.CASA.id, LocalDate.of(2026, 12, 5), 0, pending = true),
+            category = Category.CASA,
             onClick = {},
             modifier = Modifier.padding(16.dp),
         )

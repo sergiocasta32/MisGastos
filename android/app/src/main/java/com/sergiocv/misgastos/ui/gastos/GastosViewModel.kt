@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sergiocv.misgastos.MisGastosApplication
 import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.data.BudgetRepository
+import com.sergiocv.misgastos.data.CategoriesRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.UserSession
 import com.sergiocv.misgastos.model.Category
@@ -18,6 +19,7 @@ import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.ViewMode
 import com.sergiocv.misgastos.model.buildGastoInput
 import com.sergiocv.misgastos.model.YearLine
+import com.sergiocv.misgastos.model.allCategories
 import com.sergiocv.misgastos.model.availableYears
 import com.sergiocv.misgastos.model.compareTotals
 import com.sergiocv.misgastos.model.defaultComparedYears
@@ -55,6 +57,7 @@ import java.time.LocalDate
 class GastosViewModel(
     private val gastos: GastosRepository,
     private val budgets: BudgetRepository,
+    private val categories: CategoriesRepository,
     private val session: UserSession,
     private val widgets: WidgetUpdater,
     private val clock: Clock = Clock.systemDefaultZone(),
@@ -90,7 +93,7 @@ class GastosViewModel(
      * Categoría elegida en "Por categoría" (null = sin filtro). Vive aquí, fuera de la escucha
      * del periodo: así sigue puesta al cambiar de mes o de vista.
      */
-    private val categoryFilter = MutableStateFlow<Category?>(null)
+    private val categoryFilter = MutableStateFlow<String?>(null)
 
     /** Hoja del presupuesto abierta (null = cerrada). */
     private val budgetEditor = MutableStateFlow<BudgetEditorState?>(null)
@@ -135,7 +138,7 @@ class GastosViewModel(
             }
             .combine(editor) { state, editing -> state.copy(editing = editing) }
             // Después de flatMapLatest: un cambio de periodo no reinicia el filtro.
-            .combine(categoryFilter) { state, category -> state.copy(categoryFilter = category) }
+            .combine(categoryFilter) { state, filter -> state.copy(categoryFilter = keepFilter(state, filter)) }
             // También después: cambiar de mes no reabre la escucha del presupuesto.
             .combine(budgetLoad) { state, load -> state.copy(budget = budgetUiState(state, load, today())) }
             .combine(budgetEditor) { state, editing -> state.copy(budgetEditor = editing) }
@@ -204,8 +207,8 @@ class GastosViewModel(
      * No espera al servidor: cierra la hoja al momento y, si luego el servidor lo rechaza,
      * avisa con un Snackbar. Salta al periodo de la fecha del gasto, como la web.
      */
-    fun save(conceptText: String, amountText: String, category: Category, date: LocalDate): Boolean {
-        val input = buildGastoInput(conceptText, amountText, category, date) ?: return false
+    fun save(conceptText: String, amountText: String, categoryId: String, date: LocalDate): Boolean {
+        val input = buildGastoInput(conceptText, amountText, categoryId, date) ?: return false
         val uid = session.currentUid ?: return false
         val editing = editor.value?.gasto
 
@@ -280,12 +283,24 @@ class GastosViewModel(
     }
 
     /** Desde un chip de "Por categoría": la misma categoría quita el filtro; otra lo cambia. */
-    fun toggleCategory(category: Category) {
-        categoryFilter.update { if (it == category) null else category }
+    fun toggleCategory(categoryId: String) {
+        categoryFilter.update { if (it == categoryId) null else categoryId }
     }
 
     fun clearCategoryFilter() {
         categoryFilter.value = null
+    }
+
+    /**
+     * El filtro que se ve: [filter], salvo que su categoría ya no exista (se borró). Entonces se
+     * quita también de [categoryFilter], para que deshacer el borrado no lo vuelva a poner.
+     * Solo con el periodo ya cargado: mientras carga, la lista aún no es la buena.
+     */
+    private fun keepFilter(state: GastosUiState, filter: String?): String? {
+        if (filter == null || state.loading || state.loadFailed) return filter
+        if (state.categories.any { it.id == filter }) return filter
+        categoryFilter.compareAndSet(filter, null)
+        return null
     }
 
     /** Abre la hoja del presupuesto con el importe actual (si lo hay) para precargar el campo. */
@@ -427,22 +442,39 @@ class GastosViewModel(
                 emit(ComparedLoad.Failed)
             }
 
+    /**
+     * Gastos de [period] junto con la lista de categorías: combine() no emite hasta tener las
+     * dos, así que mientras tanto sigue a la vista el "cargando" de onStart y un gasto de una
+     * categoría propia nunca se ve un instante como "Otros".
+     */
     private fun watchCurrent(uid: String, period: Period): Flow<GastosUiState> =
-        gastos.watch(uid, period)
-            .map { list ->
-                GastosUiState(
-                    period = period,
-                    summary = summarize(list),
-                    loading = false,
-                    yearChart = visibleYearChart(period, list),
-                )
-            }
+        combine(gastos.watch(uid, period), watchCategories(uid)) { list, categories ->
+            GastosUiState(
+                period = period,
+                summary = summarize(list, categories),
+                loading = false,
+                yearChart = visibleYearChart(period, list),
+                categories = categories,
+            )
+        }
             // Al empezar, lista vacía y "Cargando…": nunca se queda a la vista el periodo anterior.
             .onStart { emit(emptyState(period, loading = true)) }
             .catch { error ->
                 Log.w(TAG, "Listening to expenses failed", error)
                 messageChannel.trySend(GastosMessage.Error(R.string.error_load))
                 emit(emptyState(period, loading = false, loadFailed = true))
+            }
+
+    /**
+     * Lista completa de categorías (fijas + propias) en tiempo real. Si la escucha falla, solo
+     * log y se sigue con las fijas (los gastos de las propias se verán como "Otros"), sin aviso.
+     */
+    private fun watchCategories(uid: String): Flow<List<Category>> =
+        categories.watch(uid)
+            .map { allCategories(it) }
+            .catch { error ->
+                Log.w(TAG, "Listening to categories failed", error)
+                emit(allCategories(emptyList()))
             }
 
     /**
@@ -463,7 +495,7 @@ class GastosViewModel(
     private fun emptyState(period: Period, loading: Boolean, loadFailed: Boolean = false) =
         GastosUiState(
             period = period,
-            summary = summarize(emptyList()),
+            summary = summarize(emptyList(), allCategories(emptyList())),
             loading = loading,
             loadFailed = loadFailed,
             // En la vista Anual, mientras carga, la línea va plana en la base.
@@ -494,6 +526,7 @@ class GastosViewModel(
                 GastosViewModel(
                     gastos = container.gastosRepository,
                     budgets = container.budgetRepository,
+                    categories = container.categoriesRepository,
                     session = container.authRepository,
                     widgets = container.widgetUpdater,
                 )

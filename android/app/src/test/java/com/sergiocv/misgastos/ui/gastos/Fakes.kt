@@ -1,8 +1,11 @@
 package com.sergiocv.misgastos.ui.gastos
 
 import com.sergiocv.misgastos.data.BudgetRepository
+import com.sergiocv.misgastos.data.CategoriesRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.UserSession
+import com.sergiocv.misgastos.model.Category
+import com.sergiocv.misgastos.model.CategoryInput
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.GastoInput
 import com.sergiocv.misgastos.model.Period
@@ -126,6 +129,68 @@ class FakeBudgetRepository : BudgetRepository {
 
     private suspend fun respond() {
         if (hangWrites) awaitCancellation()
+        writeError?.let { throw it }
+    }
+}
+
+/**
+ * Doble falso de [CategoriesRepository], con las mismas ideas que [FakeGastosRepository].
+ * @param initial lo que emite watch() desde el principio (por defecto, sin categorías propias);
+ *   con null no emite nada hasta que el test haga results.emit().
+ */
+class FakeCategoriesRepository(initial: List<Category>? = emptyList()) : CategoriesRepository {
+
+    /** Lo que emite watch(): las categorías propias. Con replay = 1, como la caché de Firestore. */
+    val results = MutableSharedFlow<List<Category>>(replay = 1)
+
+    init {
+        if (initial != null) results.tryEmit(initial)
+    }
+
+    val watchedUids = mutableListOf<String>()
+    val created = mutableListOf<Pair<String, CategoryInput>>()
+    val updated = mutableListOf<Pair<String, CategoryInput>>()
+    val deleted = mutableListOf<String>()
+    val restored = mutableListOf<Category>()
+
+    /** Si no es null, watch() falla con este error. */
+    var watchError: Exception? = null
+
+    /** Si no es null, las escrituras lo lanzan (el servidor las rechaza). */
+    var writeError: Exception? = null
+
+    private var nextId = 0
+
+    override fun watch(uid: String): Flow<List<Category>> {
+        watchedUids += uid
+        val error = watchError
+        return if (error != null) flow { throw error } else results
+    }
+
+    /** "custom-1", "custom-2"… */
+    override fun newId(uid: String): String = "custom-${++nextId}"
+
+    override suspend fun create(uid: String, id: String, input: CategoryInput) {
+        created += id to input
+        respond()
+    }
+
+    override suspend fun update(uid: String, id: String, input: CategoryInput) {
+        updated += id to input
+        respond()
+    }
+
+    override suspend fun delete(uid: String, id: String) {
+        deleted += id
+        respond()
+    }
+
+    override suspend fun restore(uid: String, category: Category) {
+        restored += category
+        respond()
+    }
+
+    private fun respond() {
         writeError?.let { throw it }
     }
 }

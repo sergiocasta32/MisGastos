@@ -8,6 +8,8 @@ import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.GastoSummary
 import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.YearLine
+import com.sergiocv.misgastos.model.allCategories
+import com.sergiocv.misgastos.model.resolveCategory
 
 /**
  * Todo lo que pinta la pantalla principal.
@@ -27,15 +29,20 @@ data class GastosUiState(
     val yearChart: YearChartState? = null,
     /** Hoja de añadir/editar abierta (null = cerrada). */
     val editing: EditorState? = null,
-    /** Categoría elegida en "Por categoría" (null = sin filtro). Solo afecta a la lista. */
-    val categoryFilter: Category? = null,
+    /** Id de la categoría elegida en "Por categoría" (null = sin filtro). Solo afecta a la lista. */
+    val categoryFilter: String? = null,
+    /** Lista vigente de categorías (fijas + propias), en el orden en que se muestran. */
+    val categories: List<Category> = allCategories(emptyList()),
     /** Bloque del presupuesto bajo el total (solo en la vista Mensual). */
     val budget: BudgetUiState = BudgetUiState.Hidden,
     /** Hoja del presupuesto abierta (null = cerrada). */
     val budgetEditor: BudgetEditorState? = null,
 ) {
     /** Lo que muestra la lista de movimientos: [summary] filtrado por [categoryFilter]. */
-    val listItems: List<Gasto> get() = filterByCategory(summary.items, categoryFilter)
+    val listItems: List<Gasto> get() = filterByCategory(summary.items, categoryFilter, categories)
+
+    /** Categoría con la que se pinta [gasto] (si ya no existe, "Otros"). */
+    fun categoryOf(gasto: Gasto): Category = resolveCategory(gasto.categoryId, categories)
 }
 
 /**

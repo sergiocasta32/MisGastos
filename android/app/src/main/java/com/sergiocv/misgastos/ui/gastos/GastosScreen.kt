@@ -1,5 +1,6 @@
 package com.sergiocv.misgastos.ui.gastos
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -11,16 +12,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -41,10 +41,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -58,10 +60,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sergiocv.misgastos.R
-import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Gasto
+import com.sergiocv.misgastos.ui.categories.CategoriesMessage
+import com.sergiocv.misgastos.ui.categories.CategoriesScreen
+import com.sergiocv.misgastos.ui.categories.CategoriesViewModel
+import com.sergiocv.misgastos.ui.categories.CategorySaveResult
+import com.sergiocv.misgastos.ui.categories.CategorySheet
 import com.sergiocv.misgastos.model.ViewMode
-import com.sergiocv.misgastos.ui.theme.fullBrush
 import com.sergiocv.misgastos.ui.theme.headerBrush
 import com.sergiocv.misgastos.ui.theme.misGastosColors
 import kotlinx.coroutines.launch
@@ -75,8 +80,18 @@ fun GastosRoute(
     addGastoPending: Boolean,
     onAddGastoHandled: () -> Unit,
     viewModel: GastosViewModel = viewModel(factory = GastosViewModel.Factory),
+    categoriesViewModel: CategoriesViewModel = viewModel(factory = CategoriesViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val categoriesState by categoriesViewModel.uiState.collectAsStateWithLifecycle()
+
+    // Pantalla "Categorías" encima de la principal, sin librería de navegación: un booleano que
+    // sobrevive al giro. Se sale con ← o con el botón Atrás del sistema (BackHandler, más abajo).
+    var showCategories by rememberSaveable { mutableStateOf(false) }
+
+    // Id de la categoría recién creada con "➕ Nueva" desde la hoja del gasto, hasta que la hoja
+    // la deja elegida.
+    var pickedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // "Nuevo gasto" pedido desde el atajo o el widget: se abre y se marca como atendido, una vez.
     LaunchedEffect(addGastoPending) {
@@ -112,29 +127,111 @@ fun GastosRoute(
         }
     }
 
-    GastosScreen(
-        state = state,
-        email = email,
-        snackbarHostState = snackbarHostState,
-        onModeChange = viewModel::setMode,
-        onShift = viewModel::shiftPeriod,
-        onMonthClick = viewModel::openMonth,
-        onToggleYear = viewModel::toggleYear,
-        onToggleCategory = viewModel::toggleCategory,
-        onClearFilter = viewModel::clearCategoryFilter,
-        onAdd = viewModel::openNew,
-        onEdit = viewModel::openEdit,
-        onBudgetClick = viewModel::openBudget,
-        onToggleTheme = onToggleTheme,
-        onSignOut = onSignOut,
-    )
+    // Avisos de categorías: salen en la pantalla que se esté viendo (cada una tiene su Snackbar).
+    val categoriesSnackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    /** Muestra un aviso de categorías en [host]; si es "borrada", con Deshacer. */
+    fun showCategoryMessage(host: SnackbarHostState, message: CategoriesMessage) {
+        scope.launch {
+            host.currentSnackbarData?.dismiss()
+            when (message) {
+                is CategoriesMessage.Error -> host.showSnackbar(resources.getString(message.textRes))
+                CategoriesMessage.Deleted -> {
+                    val result = host.showSnackbar(
+                        message = resources.getString(R.string.category_deleted),
+                        actionLabel = resources.getString(R.string.undo),
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) categoriesViewModel.undoDelete()
+                }
+            }
+        }
+    }
+
+    // Último aviso mostrado en Categorías, para poder pasarlo a la pantalla principal al salir.
+    var lastCategoriesMessage by remember { mutableStateOf<CategoriesMessage?>(null) }
+
+    // Al salir de Categorías, su aviso pendiente se pasa a la pantalla principal (con Deshacer
+    // y su tiempo desde cero). El tiempo de un aviso lo cuenta su SnackbarHost, que deja de
+    // existir al salir: si se dejara ahí, se quedaría congelado y reaparecería la próxima vez que
+    // se entrase en Categorías.
+    val leaveCategories = {
+        val pending = categoriesSnackbar.currentSnackbarData
+        val message = lastCategoriesMessage
+        pending?.dismiss()
+        showCategories = false
+        if (pending != null && message != null) showCategoryMessage(snackbarHostState, message)
+    }
+    BackHandler(enabled = showCategories, onBack = leaveCategories)
+    val currentShowCategories by rememberUpdatedState(showCategories)
+    LaunchedEffect(categoriesViewModel) {
+        categoriesViewModel.messages.collect { message ->
+            val onCategories = currentShowCategories
+            if (onCategories) lastCategoriesMessage = message
+            showCategoryMessage(if (onCategories) categoriesSnackbar else snackbarHostState, message)
+        }
+    }
+
+    if (showCategories) {
+        CategoriesScreen(
+            state = categoriesState,
+            snackbarHostState = categoriesSnackbar,
+            onBack = leaveCategories,
+            onNew = { categoriesViewModel.openNew() },
+            onEdit = categoriesViewModel::openEdit,
+        )
+    } else {
+        GastosScreen(
+            state = state,
+            email = email,
+            snackbarHostState = snackbarHostState,
+            onModeChange = viewModel::setMode,
+            onShift = viewModel::shiftPeriod,
+            onMonthClick = viewModel::openMonth,
+            onToggleYear = viewModel::toggleYear,
+            onToggleCategory = viewModel::toggleCategory,
+            onClearFilter = viewModel::clearCategoryFilter,
+            onAdd = viewModel::openNew,
+            onAddCategory = { categoriesViewModel.openNew() },
+            onEdit = viewModel::openEdit,
+            onBudgetClick = viewModel::openBudget,
+            onOpenCategories = { showCategories = true },
+            onToggleTheme = onToggleTheme,
+            onSignOut = onSignOut,
+        )
+    }
 
     state.editing?.let { editor ->
         GastoSheet(
             editor = editor,
+            categories = state.categories,
+            canAddCategory = categoriesState.canAdd,
+            pickedCategoryId = pickedCategoryId,
+            onNewCategory = { categoriesViewModel.openNew(forGasto = true) },
+            onPickedCategoryConsumed = { pickedCategoryId = null },
             onSave = viewModel::save,
             onDelete = viewModel::delete,
             onDismiss = viewModel::closeEditor,
+        )
+    }
+
+    // Después de la hoja del gasto: así, abierta desde "➕ Nueva", queda encima de ella.
+    categoriesState.editor?.let { editor ->
+        CategorySheet(
+            editor = editor,
+            onSave = { name, icon, color ->
+                when (val result = categoriesViewModel.save(name, icon, color)) {
+                    is CategorySaveResult.Invalid -> result.error
+                    is CategorySaveResult.Saved -> {
+                        if (editor.forGasto) pickedCategoryId = result.id
+                        null
+                    }
+                    null -> null
+                }
+            },
+            onDelete = categoriesViewModel::delete,
+            onDismiss = categoriesViewModel::closeEditor,
         )
     }
 
@@ -158,115 +255,114 @@ fun GastosScreen(
     onShift: (Int) -> Unit,
     onMonthClick: (Int) -> Unit,
     onToggleYear: (Int) -> Unit,
-    onToggleCategory: (Category) -> Unit,
+    onToggleCategory: (String) -> Unit,
     onClearFilter: () -> Unit,
     onAdd: () -> Unit,
+    onAddCategory: () -> Unit,
     onEdit: (Gasto) -> Unit,
     onBudgetClick: () -> Unit,
+    onOpenCategories: () -> Unit,
     onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     // semantics { } no es @Composable: el texto se lee antes, aquí.
     val changeThemeLabel = stringResource(R.string.gastos_change_theme)
     val brand = misGastosColors()
-    Scaffold(
-        containerColor = brand.screenBackground,
-        topBar = {
-            // Parte FIJA de la cabecera, sobre la mitad de arriba del degradado. El degradado se
-            // pinta también detrás de la barra de estado (la app es edge-to-edge); la TopAppBar ya
-            // deja ese hueco por sí sola. Todo lo de dentro, en blanco.
-            CompositionLocalProvider(LocalContentColor provides Color.White) {
-                Column(Modifier.background(brand.headerBrush())) {
-                    TopAppBar(
-                        title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Medium) },
-                        actions = {
-                            IconButton(
-                                onClick = onToggleTheme,
-                                modifier = Modifier.semantics { contentDescription = changeThemeLabel },
-                            ) {
-                                Text("◐", fontSize = 20.sp)
-                            }
-                            AccountMenu(email = email, onSignOut = onSignOut)
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent,
-                            titleContentColor = Color.White,
-                            actionIconContentColor = Color.White,
-                        ),
-                    )
-                    // Fijos: no se mueven al cambiar de periodo (tanda 6).
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        ModeSelector(
-                            selected = state.period.mode,
-                            onModeChange = onModeChange,
-                            activeTextColor = brand.gradientTop,
+    // "+ Añadir" desplegado (Gasto / Categoría). rememberSaveable: sobrevive al giro.
+    var addExpanded by rememberSaveable { mutableStateOf(false) }
+    // Box: AddMenu se pinta encima del Scaffold entero (su fondo oscuro tapa también la cabecera).
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = brand.screenBackground,
+            topBar = {
+                // Parte FIJA de la cabecera, sobre la mitad de arriba del degradado. El degradado se
+                // pinta también detrás de la barra de estado (la app es edge-to-edge); la TopAppBar ya
+                // deja ese hueco por sí sola. Todo lo de dentro, en blanco.
+                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                    Column(Modifier.background(brand.headerBrush())) {
+                        TopAppBar(
+                            title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Medium) },
+                            actions = {
+                                IconButton(
+                                    onClick = onToggleTheme,
+                                    modifier = Modifier.semantics { contentDescription = changeThemeLabel },
+                                ) {
+                                    Text("◐", fontSize = 20.sp)
+                                }
+                                AccountMenu(email = email, onOpenCategories = onOpenCategories, onSignOut = onSignOut)
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent,
+                                titleContentColor = Color.White,
+                                actionIconContentColor = Color.White,
+                            ),
                         )
-                        PeriodNavigator(label = state.period.label, onShift = onShift)
+                        // Fijos: no se mueven al cambiar de periodo (tanda 6).
+                        Column(Modifier.padding(horizontal = 16.dp)) {
+                            ModeSelector(
+                                selected = state.period.mode,
+                                onModeChange = onModeChange,
+                                activeTextColor = brand.gradientTop,
+                            )
+                            PeriodNavigator(label = state.period.label, onShift = onShift)
+                        }
                     }
                 }
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            // Fondo transparente y degradado propio. La sombra va en el MISMO modificador que el
-            // degradado (shadow y luego background): si fuera la elevación del FAB, su sombra se
-            // pintaría encima del degradado y lo oscurecería.
-            ExtendedFloatingActionButton(
-                onClick = onAdd,
-                icon = { Text("+", fontSize = 22.sp) },
-                text = { Text(stringResource(R.string.gastos_add)) },
-                shape = FabShape,
-                containerColor = Color.Transparent,
-                contentColor = Color.White,
-                elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            // El botón de verdad es AddMenu, encima de todo (ver abajo). Aquí solo queda un hueco de su
+            // alto: así el Scaffold sigue sacando los avisos (Snackbar) por encima del botón.
+            floatingActionButton = { Spacer(Modifier.size(width = 1.dp, height = AddButtonSize)) },
+        ) { innerPadding ->
+            // transitionSpec no es @Composable: los 32 dp se pasan a píxeles aquí, fuera.
+            val slidePx = with(LocalDensity.current) { PERIOD_SLIDE.roundToPx() }
+            Column(
                 modifier = Modifier
-                    .shadow(6.dp, FabShape)
-                    .background(brand.fullBrush(), FabShape),
-            )
-        },
-    ) { innerPadding ->
-        // transitionSpec no es @Composable: los 32 dp se pasan a píxeles aquí, fuera.
-        val slidePx = with(LocalDensity.current) { PERIOD_SLIDE.roundToPx() }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            AnimatedContent(
-                targetState = state,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                // Solo un periodo distinto es "otro contenido": si cambian los datos del mismo
-                // periodo (llega la caché, se añade un gasto), no hay transición.
-                contentKey = { it.period },
-                transitionSpec = {
-                    val enterSpec = tween<IntOffset>(PERIOD_ENTER_MS)
-                    val fade = fadeIn(tween(PERIOD_ENTER_MS))
-                    val enter = when (periodTransition(initialState.period, targetState.period)) {
-                        PeriodTransition.FORWARD -> slideInHorizontally(enterSpec) { slidePx } + fade
-                        PeriodTransition.BACKWARD -> slideInHorizontally(enterSpec) { -slidePx } + fade
-                        PeriodTransition.FADE -> fade
-                    }
-                    // Solo entrada: el periodo viejo desaparece en el acto. Si se desvaneciera,
-                    // durante un instante se leería "‹ Enero ›" encima de los datos de diciembre.
-                    enter togetherWith ExitTransition.None
-                },
-                label = "period",
-            ) { periodState ->
-                // Ojo: periodState, NUNCA state. Cada contenido pinta SU periodo; con state, el
-                // contenido que entra y el que sale pintarían los mismos datos.
-                PeriodContent(
-                    state = periodState,
-                    onMonthClick = onMonthClick,
-                    onToggleYear = onToggleYear,
-                    onToggleCategory = onToggleCategory,
-                    onClearFilter = onClearFilter,
-                    onEdit = onEdit,
-                    onBudgetClick = onBudgetClick,
-                )
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                AnimatedContent(
+                    targetState = state,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    // Solo un periodo distinto es "otro contenido": si cambian los datos del mismo
+                    // periodo (llega la caché, se añade un gasto), no hay transición.
+                    contentKey = { it.period },
+                    transitionSpec = {
+                        val enterSpec = tween<IntOffset>(PERIOD_ENTER_MS)
+                        val fade = fadeIn(tween(PERIOD_ENTER_MS))
+                        val enter = when (periodTransition(initialState.period, targetState.period)) {
+                            PeriodTransition.FORWARD -> slideInHorizontally(enterSpec) { slidePx } + fade
+                            PeriodTransition.BACKWARD -> slideInHorizontally(enterSpec) { -slidePx } + fade
+                            PeriodTransition.FADE -> fade
+                        }
+                        // Solo entrada: el periodo viejo desaparece en el acto. Si se desvaneciera,
+                        // durante un instante se leería "‹ Enero ›" encima de los datos de diciembre.
+                        enter togetherWith ExitTransition.None
+                    },
+                    label = "period",
+                ) { periodState ->
+                    // Ojo: periodState, NUNCA state. Cada contenido pinta SU periodo; con state, el
+                    // contenido que entra y el que sale pintarían los mismos datos.
+                    PeriodContent(
+                        state = periodState,
+                        onMonthClick = onMonthClick,
+                        onToggleYear = onToggleYear,
+                        onToggleCategory = onToggleCategory,
+                        onClearFilter = onClearFilter,
+                        onEdit = onEdit,
+                        onBudgetClick = onBudgetClick,
+                    )
+                }
             }
         }
+        AddMenu(
+            expanded = addExpanded,
+            onExpandedChange = { addExpanded = it },
+            onAddGasto = onAdd,
+            onAddCategory = onAddCategory,
+        )
     }
 }
 
@@ -276,11 +372,9 @@ private const val PERIOD_ENTER_MS = 250
 /** Cuánto se desplaza el contenido al entrar: corto, no la pantalla entera. */
 private val PERIOD_SLIDE = 32.dp
 
-private val FabShape = RoundedCornerShape(16.dp)
-
-/** Botón ⋯ de la barra superior: menú con el correo y "Cerrar sesión". */
+/** Botón ⋯ de la barra superior: menú con el correo, "Categorías" y "Cerrar sesión". */
 @Composable
-private fun AccountMenu(email: String, onSignOut: () -> Unit) {
+private fun AccountMenu(email: String, onOpenCategories: () -> Unit, onSignOut: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val menuLabel = stringResource(R.string.gastos_menu)
     Box {
@@ -292,6 +386,13 @@ private fun AccountMenu(email: String, onSignOut: () -> Unit) {
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(email) }, onClick = {}, enabled = false)
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.categories_title)) },
+                onClick = {
+                    expanded = false
+                    onOpenCategories()
+                },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.gastos_sign_out)) },
                 onClick = {

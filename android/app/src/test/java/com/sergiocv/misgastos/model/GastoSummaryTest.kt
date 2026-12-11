@@ -13,11 +13,11 @@ class GastoSummaryTest {
         cents: Long = 100,
         date: LocalDate = LocalDate.of(2026, 12, 1),
         createdMs: Long = 0,
-    ) = Gasto(id, "Concepto $id", cents, category, date, createdMs, pending = false)
+    ) = Gasto(id, "Concepto $id", cents, category.id, date, createdMs, pending = false)
 
     @Test
     fun empty_list() {
-        val summary = summarize(emptyList())
+        val summary = summarize(emptyList(), Category.FIXED)
         assertEquals("Sin movimientos", summary.countLabel)
         assertEquals(0L, summary.totalCents)
         assertTrue(summary.byCategory.isEmpty())
@@ -26,8 +26,8 @@ class GastoSummaryTest {
 
     @Test
     fun countLabel_singularAndPlural() {
-        assertEquals("1 movimiento", summarize(listOf(gasto("a"))).countLabel)
-        assertEquals("3 movimientos", summarize(listOf(gasto("a"), gasto("b"), gasto("c"))).countLabel)
+        assertEquals("1 movimiento", summarize(listOf(gasto("a")), Category.FIXED).countLabel)
+        assertEquals("3 movimientos", summarize(listOf(gasto("a"), gasto("b"), gasto("c")), Category.FIXED).countLabel)
     }
 
     @Test
@@ -36,7 +36,7 @@ class GastoSummaryTest {
         val first = gasto("first", date = LocalDate.of(2026, 12, 5), createdMs = 1)
         val second = gasto("second", date = LocalDate.of(2026, 12, 5), createdMs = 2)
 
-        val ids = summarize(listOf(old, first, second)).items.map { it.id }
+        val ids = summarize(listOf(old, first, second), Category.FIXED).items.map { it.id }
 
         assertEquals(listOf("second", "first", "old"), ids)
     }
@@ -49,6 +49,7 @@ class GastoSummaryTest {
                 gasto("alquiler", Category.CASA, 78000),
                 gasto("super", Category.COMIDA, 3160),
             ),
+            Category.FIXED,
         )
 
         assertEquals(88000L, summary.totalCents)
@@ -57,6 +58,29 @@ class GastoSummaryTest {
             listOf(
                 CategoryTotal(Category.CASA, 78000, 89),
                 CategoryTotal(Category.COMIDA, 10000, 11),
+            ),
+            summary.byCategory,
+        )
+    }
+
+    @Test
+    fun byCategory_customAndDeleted() {
+        val mascotas = Category("custom-1", "Mascotas", 0xFF1F8A8A, "🐶", createdMs = 1)
+        val categories = allCategories(listOf(mascotas))
+        val summary = summarize(
+            listOf(
+                gasto("pienso", mascotas, 3000),
+                // Su categoría ya no existe: suma en Otros, junto a los de Otros.
+                gasto("viejo", mascotas.copy(id = "borrada"), 500),
+                gasto("varios", Category.OTROS, 500),
+            ),
+            categories,
+        )
+
+        assertEquals(
+            listOf(
+                CategoryTotal(mascotas, 3000, 75),
+                CategoryTotal(Category.OTROS, 1000, 25),
             ),
             summary.byCategory,
         )

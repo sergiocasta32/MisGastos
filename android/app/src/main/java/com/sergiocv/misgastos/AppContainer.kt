@@ -8,7 +8,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
 import com.sergiocv.misgastos.data.AuthRepository
 import com.sergiocv.misgastos.data.BudgetRepository
+import com.sergiocv.misgastos.data.CategoriesRepository
 import com.sergiocv.misgastos.data.FirestoreBudgetRepository
+import com.sergiocv.misgastos.data.FirestoreCategoriesRepository
 import com.sergiocv.misgastos.data.FirestoreGastosRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.ThemeRepository
@@ -40,6 +42,8 @@ class AppContainer(context: Context) {
     val gastosRepository: GastosRepository = FirestoreGastosRepository(firestore)
 
     val budgetRepository: BudgetRepository = FirestoreBudgetRepository(firestore)
+
+    val categoriesRepository: CategoriesRepository = FirestoreCategoriesRepository(firestore)
 
     val themeRepository = ThemeRepository(context.settingsDataStore)
 
