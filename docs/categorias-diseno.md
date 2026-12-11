@@ -24,6 +24,12 @@ app, sin tocar código, y luego pasar a ella gastos que ya tiene.
      categoría". Sirve para crear una sin apuntar ningún gasto.
   2. **"➕ Nueva"** al final del selector de categoría en la hoja del gasto (nuevo y editar).
      Al guardarla, queda elegida para ese gasto.
+  3. **El botón "+ Añadir" se despliega** (cambio pedido por el usuario el 2026-12-11, tras
+     probar la versión Android): al pulsarlo, el "+" gira a "×", el fondo se oscurece un poco y
+     suben, escalonados, dos botones: **"Gasto"** (más grande, se usa más) y **"Categoría"**
+     (más pequeño), que abre directamente "Nueva categoría". Tocar fuera o "×" los recoge. El
+     atajo del icono y el "+" del widget siguen abriendo el gasto directamente. Con "reducir
+     movimiento", sin animación.
 - Las propias aparecen en todos los sitios donde hoy salen las categorías: selector de la hoja,
   barra repartida y chips de "Por categoría", filtro de la lista, icono de cada gasto.
 - **Orden**: las 6 fijas (Comida … Compras), luego las propias por orden de creación, y
