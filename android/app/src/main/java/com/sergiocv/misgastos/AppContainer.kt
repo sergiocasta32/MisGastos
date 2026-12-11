@@ -49,5 +49,10 @@ class AppContainer(context: Context) {
      */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val widgetUpdater: WidgetUpdater = GlanceWidgetUpdater(context, appScope)
+    val widgetUpdater: WidgetUpdater = GlanceWidgetUpdater(
+        context = context,
+        scope = appScope,
+        firestore = firestore,
+        session = authRepository,
+    )
 }

@@ -6,15 +6,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -28,11 +31,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.sergiocv.misgastos.ACTION_ADD_GASTO
 import com.sergiocv.misgastos.MainActivity
-import com.sergiocv.misgastos.MisGastosApplication
 import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.model.formatCents
 import java.time.LocalDate
@@ -42,33 +42,18 @@ import java.time.LocalDate
  * Glance se escribe parecido a Compose, pero sus piezas son otras (androidx.glance.*): al final se
  * convierte en las vistas limitadas que permite un widget.
  *
- * Cada actualización (al escribir desde la app, al cambiar de sesión, cada 30 min o al añadirlo)
- * llama a [provideGlance]: lee el mes UNA vez y pinta el resultado.
+ * Solo PINTA lo que [GlanceWidgetUpdater] dejó en su estado (lee Firebase y lo guarda ahí). Si aún
+ * no hay nada guardado (recién puesto), enseña "—" con el mes de hoy hasta que llegue.
  */
 class MisGastosWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        // Título y total salen del MISMO día: nunca el total de un mes con el nombre de otro.
-        val today = LocalDate.now()
-        val uid = Firebase.auth.currentUser?.uid
-        val firestore = (context.applicationContext as MisGastosApplication).container.firestore
-        val state = widgetState(uid, uid?.let { readMonth(firestore, it, today) })
-
-        val title = context.getString(R.string.widget_title, widgetTitleMonth(today))
-        val amount = when (state) {
-            WidgetState.SignedOut -> context.getString(R.string.widget_sign_in)
-            WidgetState.Unavailable -> context.getString(R.string.widget_unavailable)
-            is WidgetState.Total -> formatCents(state.cents)
-        }
-        val addLabel = context.getString(R.string.shortcut_add_gasto)
-        // Misma acción que el atajo del icono. CLEAR_TOP + singleTop: con la app abierta llega a
-        // onNewIntent de la pantalla que ya existe, en vez de abrir otra encima.
-        val addIntent = Intent(context, MainActivity::class.java)
-            .setAction(ACTION_ADD_GASTO)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-
+        val placeholder = WidgetData(widgetTitleMonth(LocalDate.now()), WidgetState.Unavailable)
         provideContent {
-            WidgetContent(title = title, amount = amount, addLabel = addLabel, addIntent = addIntent)
+            // currentState: el estado guardado de ESTE widget. Al guardar uno nuevo y pedir
+            // update(), Glance lo recarga y vuelve a pintar.
+            val data = currentState<Preferences>().widgetData() ?: placeholder
+            WidgetContent(data)
         }
     }
 }
@@ -76,7 +61,21 @@ class MisGastosWidget : GlanceAppWidget() {
 private val White = ColorProvider(Color.White)
 
 @Composable
-private fun WidgetContent(title: String, amount: String, addLabel: String, addIntent: Intent) {
+private fun WidgetContent(data: WidgetData) {
+    val context = LocalContext.current
+    val title = context.getString(R.string.widget_title, data.month)
+    val amount = when (val state = data.state) {
+        WidgetState.SignedOut -> context.getString(R.string.widget_sign_in)
+        WidgetState.Unavailable -> context.getString(R.string.widget_unavailable)
+        is WidgetState.Total -> formatCents(state.cents)
+    }
+    val addLabel = context.getString(R.string.shortcut_add_gasto)
+    // Misma acción que el atajo del icono. CLEAR_TOP + singleTop: con la app abierta llega a
+    // onNewIntent de la pantalla que ya existe, en vez de abrir otra encima.
+    val addIntent = Intent(context, MainActivity::class.java)
+        .setAction(ACTION_ADD_GASTO)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
