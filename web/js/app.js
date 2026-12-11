@@ -1,12 +1,12 @@
 // Orquestador: estado de la app + conexión entre la UI y los datos.
 import { signInWithGoogle, signOutUser, watchAuth } from './auth.js';
 import {
-  clearBudget, createCategory, createGasto, deleteCategory, deleteGasto, exportGastos, importGastos,
+  clearBudget, createCategory, createGasto, deleteCategory, deleteGasto, exportData, importData,
   newCategoryId, restoreCategory, restoreGasto, saveBudget, updateCategory, updateGasto, watchBudget,
   watchCategories, watchGastos, watchOldestDate,
 } from './db.js';
 import {
-  allCategories, availableYears, defaultCategoryColor, defaultComparedYears, normalizeImported,
+  allCategories, availableYears, defaultCategoryColor, defaultComparedYears, planImport,
   parseIsoDate, periodRange, periodTransition, shiftDate, toggleComparedYear,
   validateCategoryName, yearSeries,
 } from './model.js';
@@ -536,7 +536,7 @@ $('bClearBtn').onclick = () => {
 $('menuBtn').onclick = () => {
   ui.openMenu(state.user.email);
   ui.setDataBox('Cargando…');
-  exportGastos(state.user.uid)
+  exportData(state.user.uid)
     .then((gastos) => ui.setDataBox(JSON.stringify(gastos, null, 2)))
     .catch((error) => {
       ui.setDataBox('');
@@ -556,18 +556,20 @@ $('copyBtn').onclick = async () => {
 };
 
 $('loadBtn').onclick = () => {
+  // Hacen falta las categorías que ya hay para decidir qué se crea y qué se junta.
+  if (state.categories.status === 'loading') { ui.flashButton('loadBtn', 'Cargando…'); return; }
   let parsed;
   try { parsed = JSON.parse(ui.getDataBox()); } catch { parsed = null; }
-  const list = Array.isArray(parsed) ? parsed : null;
-  if (!list) { ui.flashButton('loadBtn', 'JSON no válido'); return; }
+  const plan = planImport(parsed, state.categories.custom);
+  if (!plan) { ui.flashButton('loadBtn', 'JSON no válido'); return; }
+  if (!plan.gastos.length && !plan.categories.length) { ui.flashButton('loadBtn', 'Nada que importar'); return; }
 
-  const items = list.map(normalizeImported).filter(Boolean);
-  if (!items.length) { ui.flashButton('loadBtn', 'Nada que importar'); return; }
-
-  importGastos(state.user.uid, items).catch(reportError('Error al importar en Firestore'));
-  const skipped = list.length - items.length;
+  importData(state.user.uid, plan).catch(reportError('Error al importar en Firestore'));
   ui.closeMenu();
-  ui.toast(`Importados ${items.length} gastos${skipped ? ` · ${skipped} descartados por no ser válidos` : ''}`);
+  const cats = plan.categories.length;
+  ui.toast(`Importados ${plan.gastos.length} gastos`
+    + `${cats ? ` y ${cats} categoría${cats > 1 ? 's' : ''}` : ''}`
+    + `${plan.skippedGastos ? ` · ${plan.skippedGastos} descartados por no ser válidos` : ''}`);
 };
 
 // ---------- PWA ----------

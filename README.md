@@ -20,12 +20,13 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
 - Comparación con el periodo anterior (▲/▼ y porcentaje) y, en la vista anual, gráfico de líneas por meses que permite superponer otros años para compararlos.
 - Añadir, editar y borrar gastos desde una hoja inferior. Borrar no pregunta: se ofrece **Deshacer** unos segundos, y el gasto vuelve exactamente a su sitio.
 - **Filtrar los movimientos por categoría** tocando su chip en "Por categoría" (el total y el desglose siguen mostrando el periodo entero).
+- **Categorías propias** además de las 7 fijas: nombre, icono y color, creadas desde el botón **+ Añadir** (se despliega en *Gasto* y *Categoría*), desde "Categorías" en el menú o con **➕ Nueva** mientras apuntas un gasto. Se pueden cambiar y borrar (con Deshacer); los gastos de una categoría borrada se ven en "Otros".
 - **Presupuesto mensual**: en la vista mensual, "Te quedan X de Y" con una barra verde, ámbar (desde el 80 %) o roja (pasado) y, en el mes en curso, cuánto puedes gastar al día hasta fin de mes.
 - **Sincronización en tiempo real** entre dispositivos.
 - **Funciona sin conexión**: los gastos creados offline se guardan en local y se suben al recuperar la red.
 - Tema claro / oscuro.
 - Solo Android: **widget** en la pantalla de inicio con el total del mes y un botón **+**, y atajo **"Añadir gasto"** al mantener pulsado el icono.
-- Solo web: instalable como app (PWA) en Android y escritorio, y copia de seguridad exportando e importando los datos en JSON.
+- Solo web: instalable como app (PWA) en Android y escritorio, y copia de seguridad exportando e importando los datos (gastos y categorías) en JSON.
 
 ## Arquitectura
 
@@ -53,11 +54,13 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
   |---|---|---|
   | `concept` | string | 1–100 caracteres |
   | `amountCents` | int | Importe en **céntimos** (nunca euros en coma flotante) |
-  | `category` | string | `comida`, `casa`, `transporte`, `ocio`, `salud`, `compras`, `otros` |
+  | `category` | string | Una de las 7 fijas (`comida`, `casa`, `transporte`, `ocio`, `salud`, `compras`, `otros`) o el id de una categoría propia |
   | `date` | string | `YYYY-MM-DD` (fecha local, sin hora) |
   | `createdAt` / `updatedAt` | timestamp | `serverTimestamp()` |
 
   Y un único documento `settings/budget` por usuario con el presupuesto mensual: `monthlyCents` (int, céntimos) y `updatedAt`. Sin documento no hay presupuesto; quitarlo es borrarlo.
+
+  Las categorías propias viven en `categories/{id}` (id automático de Firestore): `name` (1–30 caracteres), `icon`, `color` (`#rrggbb`), `createdAt` (da el orden) y `updatedAt`. El gasto guarda solo el id y cada cliente lo resuelve al pintar: renombrar una categoría no toca sus gastos, y un id que ya no existe se ve como "Otros".
 
 - **Consultas por periodo** con un rango sobre `date` (`>= '2026-12-01'` y `< '2027-01-01'`): al ser strings ISO, ordenan igual que las fechas.
 

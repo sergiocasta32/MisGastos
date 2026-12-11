@@ -321,3 +321,60 @@ export function normalizeImported(raw) {
   const id = typeof raw.id === 'string' && ID_RE.test(raw.id) ? raw.id : null;
   return { id, data };
 }
+
+/**
+ * Prepara una copia de seguridad para importarla. `parsed` es el JSON pegado: el formato nuevo
+ * { categories: [...], gastos: [...] } o el antiguo (solo la lista de gastos). `existingCustom`
+ * son las categorías propias que ya tiene el usuario. Las categorías del fichero, en orden de
+ * creación:
+ * - con el mismo id que una que ya existe → se queda la que hay (no se reescribe ni se mueve);
+ * - con el nombre de otra (fija, propia o ya aceptada del fichero) → no se crea; sus gastos pasan
+ *   a esa otra;
+ * - si ya no caben (máximo 20 propias) o sus datos no valen → no se crea; sus gastos, a "otros";
+ * - si no → se crea con su id y su createdMs (así conserva su sitio).
+ * Devuelve { categories: [{ id, data, createdMs }], gastos: [{ id, data }], skippedGastos }, o
+ * null si el JSON no tiene ninguno de los dos formatos.
+ */
+export function planImport(parsed, existingCustom) {
+  const rawGastos = Array.isArray(parsed) ? parsed : parsed?.gastos;
+  if (!Array.isArray(rawGastos)) return null;
+  const rawCategories = Array.isArray(parsed?.categories) ? parsed.categories : [];
+
+  const known = allCategories(existingCustom); // contra la que se comparan ids y nombres
+  let customCount = existingCustom.length;
+  const remap = new Map(); // id del fichero → id con el que se guardan sus gastos
+  const categories = [];
+
+  const ordered = [...rawCategories].sort((a, b) => (a?.createdMs ?? 0) - (b?.createdMs ?? 0));
+  ordered.forEach((raw) => {
+    const id = raw?.id;
+    if (typeof id !== 'string' || !CUSTOM_ID_RE.test(id)) return; // sin id válido: nada que remapear
+    if (existingCustom.some((c) => c.id === id)) return; // ya existe: sus gastos conservan el id
+    const createdMs = Number.isFinite(raw.createdMs) ? raw.createdMs : null;
+    const category = categoryFromData(id, raw, createdMs ?? 0);
+    if (!category) {
+      remap.set(id, 'otros');
+      return;
+    }
+    const sameName = known.find((c) => comparableName(c.name) === comparableName(category.name));
+    if (sameName) {
+      remap.set(id, sameName.id);
+      return;
+    }
+    if (customCount >= MAX_CUSTOM_CATEGORIES) {
+      remap.set(id, 'otros');
+      return;
+    }
+    customCount += 1;
+    known.push(category);
+    categories.push({
+      id, data: { name: category.name, icon: category.icon, color: category.color }, createdMs,
+    });
+  });
+
+  const gastos = rawGastos.map(normalizeImported).filter(Boolean);
+  gastos.forEach(({ data }) => {
+    if (remap.has(data.category)) data.category = remap.get(data.category);
+  });
+  return { categories, gastos, skippedGastos: rawGastos.length - gastos.length };
+}

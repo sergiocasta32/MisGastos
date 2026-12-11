@@ -169,31 +169,56 @@ export function restoreCategory(uid, category) {
   });
 }
 
-/** Todos los gastos del usuario, en el formato del modelo (sin timestamps). */
-export async function exportGastos(uid) {
-  const snap = await getDocs(gastosRef(uid));
-  return snap.docs
+/**
+ * Copia de seguridad: { categories, gastos } en el formato del modelo. Las categorías propias,
+ * por orden de creación y con createdMs (al importarlas conservan su sitio); los gastos, por fecha.
+ */
+export async function exportData(uid) {
+  const [categoriesSnap, gastosSnap] = await Promise.all([
+    getDocs(categoriesRef(uid)),
+    getDocs(gastosRef(uid)),
+  ]);
+  const categories = categoriesSnap.docs
+    .map((d) => {
+      const {
+        name, icon, color, createdAt,
+      } = d.data();
+      return {
+        id: d.id, name, icon, color, createdMs: createdAt?.toMillis() ?? null,
+      };
+    })
+    .sort((a, b) => (a.createdMs ?? 0) - (b.createdMs ?? 0));
+  const gastos = gastosSnap.docs
     .map((d) => {
       const { concept, amountCents, category, date } = d.data();
       return { id: d.id, concept, amountCents, category, date };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
+  return { categories, gastos };
 }
 
 const BATCH_LIMIT = 500; // máximo de operaciones por batch en Firestore
 
 /**
- * Escribe gastos ya normalizados ({ id, data }) con batches.
- * Con id → set sobre ese documento (reimportar no duplica). Sin id → documento nuevo.
+ * Escribe una copia ya preparada por planImport ({ categories, gastos }) con batches. Primero las
+ * categorías (con su id y su fecha de creación) y después los gastos.
+ * Gasto con id → set sobre ese documento (reimportar no duplica). Sin id → documento nuevo.
  */
-export function importGastos(uid, items) {
+export function importData(uid, { categories, gastos }) {
+  const writes = [
+    ...categories.map(({ id, data, createdMs }) => [doc(categoriesRef(uid), id), {
+      ...data,
+      createdAt: createdMs > 0 ? Timestamp.fromMillis(createdMs) : serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }]),
+    ...gastos.map(({ id, data }) => [id ? doc(gastosRef(uid), id) : doc(gastosRef(uid)), {
+      ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }]),
+  ];
   const commits = [];
-  for (let i = 0; i < items.length; i += BATCH_LIMIT) {
+  for (let i = 0; i < writes.length; i += BATCH_LIMIT) {
     const batch = writeBatch(db);
-    for (const { id, data } of items.slice(i, i + BATCH_LIMIT)) {
-      const ref = id ? doc(gastosRef(uid), id) : doc(gastosRef(uid));
-      batch.set(ref, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    }
+    writes.slice(i, i + BATCH_LIMIT).forEach(([ref, data]) => batch.set(ref, data));
     commits.push(batch.commit());
   }
   return Promise.all(commits);
