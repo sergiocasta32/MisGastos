@@ -98,13 +98,18 @@
   </div>
 </div>
 
-<!-- "+ Añadir" se despliega en dos botones: Gasto (grande, el de siempre) y Categoría (pequeño). -->
+<!-- "+" redondo que se despliega en órbita: Gasto (grande, arriba) y Categoría (pequeño, a la
+     izquierda). Cada uno va en un "brazo" que sale del centro del + (ver styles.css). -->
 <div class="fab-scrim app-only" id="fabScrim"></div>
-<div class="fab-actions app-only" id="fabActions">
-  <button class="fab-mini fab-mini-small" id="addCategoryBtn"><span aria-hidden="true">🏷️</span> Categoría</button>
-  <button class="fab-mini" id="addGastoBtn"><span aria-hidden="true">€</span> Gasto</button>
+<div class="fab-orbit app-only" id="fabActions">
+  <div class="fab-arm fab-arm-gasto">
+    <button class="fab-item" id="addGastoBtn"><span class="fab-circle" aria-hidden="true">€</span><span class="fab-label">Gasto</span></button>
+  </div>
+  <div class="fab-arm fab-arm-cat">
+    <button class="fab-item fab-item-small" id="addCategoryBtn"><span class="fab-circle" aria-hidden="true">🏷️</span><span class="fab-label">Categoría</span></button>
+  </div>
 </div>
-<button class="fab app-only" id="addBtn" aria-expanded="false" aria-controls="fabActions"><span class="fab-plus" aria-hidden="true">+</span> Añadir</button>
+<button class="fab app-only" id="addBtn" aria-expanded="false" aria-controls="fabActions" aria-label="Añadir"><span class="fab-plus" aria-hidden="true">+</span></button>
 
 <!-- Hoja añadir / editar -->
 <div class="sheet-bg" id="sheetBg">

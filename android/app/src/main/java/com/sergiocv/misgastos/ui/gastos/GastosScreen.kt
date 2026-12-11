@@ -289,7 +289,7 @@ fun GastosScreen(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             // El botón de verdad es AddMenu, encima de todo (ver abajo). Aquí solo queda un hueco de su
             // alto: así el Scaffold sigue sacando los avisos (Snackbar) por encima del botón.
-            floatingActionButton = { Spacer(Modifier.size(width = 1.dp, height = AddButtonHeight)) },
+            floatingActionButton = { Spacer(Modifier.size(width = 1.dp, height = AddButtonSize)) },
         ) { innerPadding ->
             // transitionSpec no es @Composable: los 32 dp se pasan a píxeles aquí, fuera.
             val slidePx = with(LocalDensity.current) { PERIOD_SLIDE.roundToPx() }
