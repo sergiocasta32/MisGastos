@@ -1,5 +1,6 @@
 package com.sergiocv.misgastos.ui.gastos
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -41,6 +42,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +62,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.model.Gasto
+import com.sergiocv.misgastos.ui.categories.CategoriesMessage
+import com.sergiocv.misgastos.ui.categories.CategoriesScreen
+import com.sergiocv.misgastos.ui.categories.CategoriesViewModel
+import com.sergiocv.misgastos.ui.categories.CategorySaveResult
+import com.sergiocv.misgastos.ui.categories.CategorySheet
 import com.sergiocv.misgastos.model.ViewMode
 import com.sergiocv.misgastos.ui.theme.fullBrush
 import com.sergiocv.misgastos.ui.theme.headerBrush
@@ -74,8 +82,19 @@ fun GastosRoute(
     addGastoPending: Boolean,
     onAddGastoHandled: () -> Unit,
     viewModel: GastosViewModel = viewModel(factory = GastosViewModel.Factory),
+    categoriesViewModel: CategoriesViewModel = viewModel(factory = CategoriesViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val categoriesState by categoriesViewModel.uiState.collectAsStateWithLifecycle()
+
+    // Pantalla "Categorías" encima de la principal, sin librería de navegación: un booleano que
+    // sobrevive al giro. El botón Atrás del sistema la cierra (BackHandler).
+    var showCategories by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showCategories) { showCategories = false }
+
+    // Id de la categoría recién creada con "➕ Nueva" desde la hoja del gasto, hasta que la hoja
+    // la deja elegida.
+    var pickedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // "Nuevo gasto" pedido desde el atajo o el widget: se abre y se marca como atendido, una vez.
     LaunchedEffect(addGastoPending) {
@@ -111,30 +130,87 @@ fun GastosRoute(
         }
     }
 
-    GastosScreen(
-        state = state,
-        email = email,
-        snackbarHostState = snackbarHostState,
-        onModeChange = viewModel::setMode,
-        onShift = viewModel::shiftPeriod,
-        onMonthClick = viewModel::openMonth,
-        onToggleYear = viewModel::toggleYear,
-        onToggleCategory = viewModel::toggleCategory,
-        onClearFilter = viewModel::clearCategoryFilter,
-        onAdd = viewModel::openNew,
-        onEdit = viewModel::openEdit,
-        onBudgetClick = viewModel::openBudget,
-        onToggleTheme = onToggleTheme,
-        onSignOut = onSignOut,
-    )
+    // Avisos de categorías: salen en la pantalla que se esté viendo (cada una tiene su Snackbar).
+    val categoriesSnackbar = remember { SnackbarHostState() }
+    val currentShowCategories by rememberUpdatedState(showCategories)
+    LaunchedEffect(categoriesViewModel) {
+        categoriesViewModel.messages.collect { message ->
+            val host = if (currentShowCategories) categoriesSnackbar else snackbarHostState
+            launch {
+                host.currentSnackbarData?.dismiss()
+                when (message) {
+                    is CategoriesMessage.Error -> host.showSnackbar(resources.getString(message.textRes))
+                    CategoriesMessage.Deleted -> {
+                        val result = host.showSnackbar(
+                            message = resources.getString(R.string.category_deleted),
+                            actionLabel = resources.getString(R.string.undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) categoriesViewModel.undoDelete()
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCategories) {
+        CategoriesScreen(
+            state = categoriesState,
+            snackbarHostState = categoriesSnackbar,
+            onBack = { showCategories = false },
+            onNew = { categoriesViewModel.openNew() },
+            onEdit = categoriesViewModel::openEdit,
+        )
+    } else {
+        GastosScreen(
+            state = state,
+            email = email,
+            snackbarHostState = snackbarHostState,
+            onModeChange = viewModel::setMode,
+            onShift = viewModel::shiftPeriod,
+            onMonthClick = viewModel::openMonth,
+            onToggleYear = viewModel::toggleYear,
+            onToggleCategory = viewModel::toggleCategory,
+            onClearFilter = viewModel::clearCategoryFilter,
+            onAdd = viewModel::openNew,
+            onEdit = viewModel::openEdit,
+            onBudgetClick = viewModel::openBudget,
+            onOpenCategories = { showCategories = true },
+            onToggleTheme = onToggleTheme,
+            onSignOut = onSignOut,
+        )
+    }
 
     state.editing?.let { editor ->
         GastoSheet(
             editor = editor,
             categories = state.categories,
+            canAddCategory = categoriesState.canAdd,
+            pickedCategoryId = pickedCategoryId,
+            onNewCategory = { categoriesViewModel.openNew(forGasto = true) },
+            onPickedCategoryConsumed = { pickedCategoryId = null },
             onSave = viewModel::save,
             onDelete = viewModel::delete,
             onDismiss = viewModel::closeEditor,
+        )
+    }
+
+    // Después de la hoja del gasto: así, abierta desde "➕ Nueva", queda encima de ella.
+    categoriesState.editor?.let { editor ->
+        CategorySheet(
+            editor = editor,
+            onSave = { name, icon, color ->
+                when (val result = categoriesViewModel.save(name, icon, color)) {
+                    is CategorySaveResult.Invalid -> result.error
+                    is CategorySaveResult.Saved -> {
+                        if (editor.forGasto) pickedCategoryId = result.id
+                        null
+                    }
+                    null -> null
+                }
+            },
+            onDelete = categoriesViewModel::delete,
+            onDismiss = categoriesViewModel::closeEditor,
         )
     }
 
@@ -163,6 +239,7 @@ fun GastosScreen(
     onAdd: () -> Unit,
     onEdit: (Gasto) -> Unit,
     onBudgetClick: () -> Unit,
+    onOpenCategories: () -> Unit,
     onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -186,7 +263,7 @@ fun GastosScreen(
                             ) {
                                 Text("◐", fontSize = 20.sp)
                             }
-                            AccountMenu(email = email, onSignOut = onSignOut)
+                            AccountMenu(email = email, onOpenCategories = onOpenCategories, onSignOut = onSignOut)
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = Color.Transparent,
@@ -278,9 +355,9 @@ private val PERIOD_SLIDE = 32.dp
 
 private val FabShape = RoundedCornerShape(16.dp)
 
-/** Botón ⋯ de la barra superior: menú con el correo y "Cerrar sesión". */
+/** Botón ⋯ de la barra superior: menú con el correo, "Categorías" y "Cerrar sesión". */
 @Composable
-private fun AccountMenu(email: String, onSignOut: () -> Unit) {
+private fun AccountMenu(email: String, onOpenCategories: () -> Unit, onSignOut: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val menuLabel = stringResource(R.string.gastos_menu)
     Box {
@@ -292,6 +369,13 @@ private fun AccountMenu(email: String, onSignOut: () -> Unit) {
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(email) }, onClick = {}, enabled = false)
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.categories_title)) },
+                onClick = {
+                    expanded = false
+                    onOpenCategories()
+                },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.gastos_sign_out)) },
                 onClick = {

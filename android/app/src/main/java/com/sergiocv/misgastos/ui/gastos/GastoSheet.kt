@@ -23,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,12 +47,20 @@ import java.time.LocalDate
  * Hoja inferior para añadir o editar un gasto.
  * [onSave] devuelve false si el importe no es válido: entonces la hoja sigue abierta
  * y el campo se marca en rojo. [categories] es la lista vigente (fijas + propias).
+ *
+ * "➕ Nueva" ([onNewCategory]) abre la hoja de categoría encima. Cuando se guarda, llega su id en
+ * [pickedCategoryId]: se deja elegida y se avisa con [onPickedCategoryConsumed] para no volver a
+ * aplicarla. Con [canAddCategory] false (máximo alcanzado) el chip sale desactivado.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GastoSheet(
     editor: EditorState,
     categories: List<Category>,
+    canAddCategory: Boolean,
+    pickedCategoryId: String?,
+    onNewCategory: () -> Unit,
+    onPickedCategoryConsumed: () -> Unit,
     onSave: (concept: String, amount: String, categoryId: String, date: LocalDate) -> Boolean,
     onDelete: (Gasto) -> Unit,
     onDismiss: () -> Unit,
@@ -68,6 +77,14 @@ fun GastoSheet(
     var date by rememberSaveable { mutableStateOf(gasto?.date ?: LocalDate.now()) }
     var amountError by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
+
+    // La categoría recién creada con "➕ Nueva" queda elegida (una sola vez).
+    LaunchedEffect(pickedCategoryId) {
+        if (pickedCategoryId != null) {
+            categoryId = pickedCategoryId
+            onPickedCategoryConsumed()
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -132,6 +149,16 @@ fun GastoSheet(
                         label = { Text("${option.icon} ${option.label}") },
                     )
                 }
+                // Último chip: crear una categoría sin salir del gasto. Al máximo, desactivado y
+                // diciendo por qué.
+                FilterChip(
+                    selected = false,
+                    onClick = onNewCategory,
+                    enabled = canAddCategory,
+                    label = {
+                        Text(stringResource(if (canAddCategory) R.string.sheet_new_category else R.string.categories_limit))
+                    },
+                )
             }
 
             Button(

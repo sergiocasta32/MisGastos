@@ -39,6 +39,30 @@
     <string name="sheet_category_label">Categoría</string>
     <string name="sheet_save">Guardar gasto</string>
     <string name="sheet_delete">Borrar gasto</string>
+    <string name="sheet_new_category">➕ Nueva</string>
+
+    <!-- Categorías propias -->
+    <string name="categories_title">Categorías</string>
+    <string name="categories_back">Volver</string>
+    <string name="categories_fixed">Fijas</string>
+    <string name="categories_custom">Tuyas</string>
+    <string name="categories_empty">Aún no tienes categorías propias</string>
+    <string name="categories_new">➕ Nueva categoría</string>
+    <string name="categories_limit">Máximo 20 categorías</string>
+    <string name="categories_edit">Editar %1$s</string>
+    <string name="category_new_title">Nueva categoría</string>
+    <string name="category_edit_title">Editar categoría</string>
+    <string name="category_name">Nombre</string>
+    <string name="category_icon">Icono</string>
+    <string name="category_color">Color</string>
+    <string name="category_color_option">Color %1$d</string>
+    <string name="category_save">Guardar</string>
+    <string name="category_cancel">Cancelar</string>
+    <string name="category_delete">Borrar categoría</string>
+    <string name="category_deleted">Categoría borrada</string>
+    <string name="category_error_empty">Escribe un nombre</string>
+    <string name="category_error_duplicate">Ya existe una categoría con ese nombre</string>
+    <string name="category_error_too_long">Máximo 30 caracteres</string>
 
     <!-- Atajo del icono y "+" del widget -->
     <string name="shortcut_add_gasto">Añadir gasto</string>
