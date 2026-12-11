@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sergiocv.misgastos.R
-import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.ViewMode
 import com.sergiocv.misgastos.ui.theme.fullBrush
@@ -132,6 +131,7 @@ fun GastosRoute(
     state.editing?.let { editor ->
         GastoSheet(
             editor = editor,
+            categories = state.categories,
             onSave = viewModel::save,
             onDelete = viewModel::delete,
             onDismiss = viewModel::closeEditor,
@@ -158,7 +158,7 @@ fun GastosScreen(
     onShift: (Int) -> Unit,
     onMonthClick: (Int) -> Unit,
     onToggleYear: (Int) -> Unit,
-    onToggleCategory: (Category) -> Unit,
+    onToggleCategory: (String) -> Unit,
     onClearFilter: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (Gasto) -> Unit,

@@ -12,12 +12,12 @@ import com.sergiocv.misgastos.R
 import com.sergiocv.misgastos.data.BudgetRepository
 import com.sergiocv.misgastos.data.GastosRepository
 import com.sergiocv.misgastos.data.UserSession
-import com.sergiocv.misgastos.model.Category
 import com.sergiocv.misgastos.model.Gasto
 import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.ViewMode
 import com.sergiocv.misgastos.model.buildGastoInput
 import com.sergiocv.misgastos.model.YearLine
+import com.sergiocv.misgastos.model.allCategories
 import com.sergiocv.misgastos.model.availableYears
 import com.sergiocv.misgastos.model.compareTotals
 import com.sergiocv.misgastos.model.defaultComparedYears
@@ -90,7 +90,7 @@ class GastosViewModel(
      * Categoría elegida en "Por categoría" (null = sin filtro). Vive aquí, fuera de la escucha
      * del periodo: así sigue puesta al cambiar de mes o de vista.
      */
-    private val categoryFilter = MutableStateFlow<Category?>(null)
+    private val categoryFilter = MutableStateFlow<String?>(null)
 
     /** Hoja del presupuesto abierta (null = cerrada). */
     private val budgetEditor = MutableStateFlow<BudgetEditorState?>(null)
@@ -204,8 +204,8 @@ class GastosViewModel(
      * No espera al servidor: cierra la hoja al momento y, si luego el servidor lo rechaza,
      * avisa con un Snackbar. Salta al periodo de la fecha del gasto, como la web.
      */
-    fun save(conceptText: String, amountText: String, category: Category, date: LocalDate): Boolean {
-        val input = buildGastoInput(conceptText, amountText, category, date) ?: return false
+    fun save(conceptText: String, amountText: String, categoryId: String, date: LocalDate): Boolean {
+        val input = buildGastoInput(conceptText, amountText, categoryId, date) ?: return false
         val uid = session.currentUid ?: return false
         val editing = editor.value?.gasto
 
@@ -280,8 +280,8 @@ class GastosViewModel(
     }
 
     /** Desde un chip de "Por categoría": la misma categoría quita el filtro; otra lo cambia. */
-    fun toggleCategory(category: Category) {
-        categoryFilter.update { if (it == category) null else category }
+    fun toggleCategory(categoryId: String) {
+        categoryFilter.update { if (it == categoryId) null else categoryId }
     }
 
     fun clearCategoryFilter() {
@@ -432,7 +432,8 @@ class GastosViewModel(
             .map { list ->
                 GastosUiState(
                     period = period,
-                    summary = summarize(list),
+                    // Por ahora solo las fijas: las propias llegan con su repositorio.
+                    summary = summarize(list, allCategories(emptyList())),
                     loading = false,
                     yearChart = visibleYearChart(period, list),
                 )
@@ -463,7 +464,7 @@ class GastosViewModel(
     private fun emptyState(period: Period, loading: Boolean, loadFailed: Boolean = false) =
         GastosUiState(
             period = period,
-            summary = summarize(emptyList()),
+            summary = summarize(emptyList(), allCategories(emptyList())),
             loading = loading,
             loadFailed = loadFailed,
             // En la vista Anual, mientras carga, la línea va plana en la base.

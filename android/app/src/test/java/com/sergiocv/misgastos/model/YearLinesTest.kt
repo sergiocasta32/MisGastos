@@ -10,7 +10,7 @@ private const val N = " "
 class YearLinesTest {
 
     private fun gasto(cents: Long, date: LocalDate) =
-        Gasto("id-$date-$cents", "Concepto", cents, Category.OTROS, date, createdMs = 0, pending = false)
+        Gasto("id-$date-$cents", "Concepto", cents, Category.OTROS.id, date, createdMs = 0, pending = false)
 
     /** Línea de 12 meses a 0 con los meses indicados rellenos (índice → céntimos). */
     private fun line(year: Int, vararg months: Pair<Int, Long>): YearLine {

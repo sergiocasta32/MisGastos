@@ -53,7 +53,7 @@ class GastosViewModelTest {
         id = "g1",
         concept = "Pan",
         amountCents = 250,
-        category = Category.COMIDA,
+        categoryId = Category.COMIDA.id,
         date = LocalDate.of(2026, 12, 10),
         createdMs = 0,
         pending = false,
@@ -138,7 +138,7 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         viewModel.openNew()
 
-        val saved = viewModel.save("Pan", "abc", Category.COMIDA, LocalDate.of(2026, 12, 10))
+        val saved = viewModel.save("Pan", "abc", Category.COMIDA.id, LocalDate.of(2026, 12, 10))
 
         assertFalse(saved)
         assertNotNull(viewModel.uiState.value.editing)
@@ -150,10 +150,10 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         viewModel.openNew()
 
-        val saved = viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2026, 10, 3))
+        val saved = viewModel.save("Pan", "2,50", Category.COMIDA.id, LocalDate.of(2026, 10, 3))
 
         assertTrue(saved)
-        val expected = GastoInput("Pan", 250, Category.COMIDA, LocalDate.of(2026, 10, 3))
+        val expected = GastoInput("Pan", 250, Category.COMIDA.id, LocalDate.of(2026, 10, 3))
         assertEquals(listOf(expected), repository.created)
         assertNull(viewModel.uiState.value.editing)
         assertEquals(month(2026, 10), viewModel.uiState.value.period)
@@ -165,7 +165,7 @@ class GastosViewModelTest {
         val messages = messagesOf(viewModel)
         viewModel.openNew()
 
-        viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2026, 12, 10))
+        viewModel.save("Pan", "2,50", Category.COMIDA.id, LocalDate.of(2026, 12, 10))
 
         assertTrue(messages.isEmpty())
     }
@@ -175,7 +175,7 @@ class GastosViewModelTest {
         val viewModel = viewModel(FakeUserSession(initialUid = null))
         viewModel.openNew()
 
-        val saved = viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2026, 12, 10))
+        val saved = viewModel.save("Pan", "2,50", Category.COMIDA.id, LocalDate.of(2026, 12, 10))
 
         assertFalse(saved)
         assertTrue(repository.created.isEmpty())
@@ -190,7 +190,7 @@ class GastosViewModelTest {
         val messages = messagesOf(viewModel)
         viewModel.openNew()
 
-        viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2026, 12, 10))
+        viewModel.save("Pan", "2,50", Category.COMIDA.id, LocalDate.of(2026, 12, 10))
 
         assertTrue(messages.isEmpty())
     }
@@ -200,7 +200,7 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         viewModel.openEdit(pan)
 
-        viewModel.save("Pan integral", "3", Category.COMIDA, LocalDate.of(2026, 12, 10))
+        viewModel.save("Pan integral", "3", Category.COMIDA.id, LocalDate.of(2026, 12, 10))
 
         assertEquals("g1", repository.updated.single().first)
         assertEquals("Pan integral", repository.updated.single().second.concept)
@@ -213,7 +213,7 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         viewModel.openNew()
 
-        viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2026, 12, 10))
+        viewModel.save("Pan", "2,50", Category.COMIDA.id, LocalDate.of(2026, 12, 10))
 
         assertNull(viewModel.uiState.value.editing)
     }
@@ -225,7 +225,7 @@ class GastosViewModelTest {
         val messages = messagesOf(viewModel)
         viewModel.openNew()
 
-        viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2026, 12, 10))
+        viewModel.save("Pan", "2,50", Category.COMIDA.id, LocalDate.of(2026, 12, 10))
 
         assertEquals(listOf(GastosMessage.Error(R.string.error_save_rejected)), messages)
     }
@@ -497,7 +497,7 @@ class GastosViewModelTest {
 
     // ---------- Deshacer al borrar ----------
 
-    private val luz = pan.copy(id = "g2", concept = "Luz", amountCents = 6000, category = Category.CASA)
+    private val luz = pan.copy(id = "g2", concept = "Luz", amountCents = 6000, categoryId = Category.CASA.id)
 
     /** Posterior a pan: en la lista (más reciente primero) va delante. */
     private val leche = pan.copy(id = "g3", concept = "Leche", amountCents = 120, date = pan.date.plusDays(1))
@@ -600,10 +600,10 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
 
-        viewModel.toggleCategory(Category.COMIDA)
+        viewModel.toggleCategory(Category.COMIDA.id)
 
         val state = viewModel.uiState.value
-        assertEquals(Category.COMIDA, state.categoryFilter)
+        assertEquals(Category.COMIDA.id, state.categoryFilter)
         assertEquals(listOf(leche, pan), state.listItems)
         assertEquals(250L + 6000L + 120L, state.summary.totalCents)
         assertEquals(2, state.summary.byCategory.size)
@@ -614,8 +614,8 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
 
-        viewModel.toggleCategory(Category.COMIDA)
-        viewModel.toggleCategory(Category.COMIDA)
+        viewModel.toggleCategory(Category.COMIDA.id)
+        viewModel.toggleCategory(Category.COMIDA.id)
 
         val state = viewModel.uiState.value
         assertNull(state.categoryFilter)
@@ -627,8 +627,8 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
 
-        viewModel.toggleCategory(Category.COMIDA)
-        viewModel.toggleCategory(Category.CASA)
+        viewModel.toggleCategory(Category.COMIDA.id)
+        viewModel.toggleCategory(Category.CASA.id)
 
         assertEquals(listOf(luz), viewModel.uiState.value.listItems)
     }
@@ -638,7 +638,7 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
 
-        viewModel.toggleCategory(Category.CASA)
+        viewModel.toggleCategory(Category.CASA.id)
         viewModel.clearCategoryFilter()
 
         val state = viewModel.uiState.value
@@ -649,15 +649,15 @@ class GastosViewModelTest {
     @Test
     fun filter_keptWhenChangingPeriodAndMode() = runTest {
         val viewModel = viewModel()
-        viewModel.toggleCategory(Category.COMIDA)
+        viewModel.toggleCategory(Category.COMIDA.id)
 
         viewModel.shiftPeriod(1)
-        assertEquals(Category.COMIDA, viewModel.uiState.value.categoryFilter)
+        assertEquals(Category.COMIDA.id, viewModel.uiState.value.categoryFilter)
         repository.resultsFor(month(2025, 4)).emit(listOf(pan, luz))
         assertEquals(listOf(pan), viewModel.uiState.value.listItems)
 
         viewModel.setMode(ViewMode.YEAR)
-        assertEquals(Category.COMIDA, viewModel.uiState.value.categoryFilter)
+        assertEquals(Category.COMIDA.id, viewModel.uiState.value.categoryFilter)
         repository.resultsFor(year(2025)).emit(listOf(luz, leche))
         assertEquals(listOf(leche), viewModel.uiState.value.listItems)
     }
@@ -782,7 +782,7 @@ class GastosViewModelTest {
         budgets.budget.emit(80000)
         repository.resultsFor(month(2025, 3)).emit(march570)
 
-        viewModel.toggleCategory(Category.CASA)
+        viewModel.toggleCategory(Category.CASA.id)
 
         assertEquals(57000L, viewModel.uiState.value.budget.statusOrNull()?.spentCents)
     }
@@ -875,7 +875,7 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         viewModel.openNew()
 
-        viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2025, 3, 10))
+        viewModel.save("Pan", "2,50", Category.COMIDA.id, LocalDate.of(2025, 3, 10))
 
         assertEquals(1, widgets.requests)
     }
@@ -885,7 +885,7 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         viewModel.openEdit(pan)
 
-        viewModel.save("Pan integral", "3", Category.COMIDA, pan.date)
+        viewModel.save("Pan integral", "3", Category.COMIDA.id, pan.date)
 
         assertEquals(1, widgets.requests)
     }
@@ -895,7 +895,7 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         viewModel.openNew()
 
-        viewModel.save("Pan", "abc", Category.COMIDA, LocalDate.of(2025, 3, 10))
+        viewModel.save("Pan", "abc", Category.COMIDA.id, LocalDate.of(2025, 3, 10))
 
         assertEquals(0, widgets.requests)
     }
@@ -926,7 +926,7 @@ class GastosViewModelTest {
         val viewModel = viewModel()
         viewModel.openNew()
 
-        viewModel.save("Pan", "2,50", Category.COMIDA, LocalDate.of(2025, 3, 10))
+        viewModel.save("Pan", "2,50", Category.COMIDA.id, LocalDate.of(2025, 3, 10))
 
         assertEquals(1, widgets.requests)
     }

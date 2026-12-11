@@ -7,7 +7,8 @@ data class Gasto(
     val id: String,
     val concept: String,
     val amountCents: Long,
-    val category: Category,
+    /** Id de su categoría (fija o propia); se resuelve al pintar con [resolveCategory]. */
+    val categoryId: String,
     val date: LocalDate,
     /** Momento de creación en ms, para ordenar gastos del mismo día. */
     val createdMs: Long,
@@ -19,12 +20,12 @@ data class Gasto(
 data class GastoInput(
     val concept: String,
     val amountCents: Long,
-    val category: Category,
+    val categoryId: String,
     val date: LocalDate,
 )
 
 /** Los campos que el usuario puede editar (sin id, fecha de creación ni estado de sincronización). */
-fun Gasto.toInput(): GastoInput = GastoInput(concept, amountCents, category, date)
+fun Gasto.toInput(): GastoInput = GastoInput(concept, amountCents, categoryId, date)
 
 /** Mismas comprobaciones que isValidGasto() en firestore.rules. */
 fun isValidGasto(input: GastoInput): Boolean =
@@ -37,10 +38,10 @@ fun isValidGasto(input: GastoInput): Boolean =
 fun buildGastoInput(
     conceptText: String,
     amountText: String,
-    category: Category,
+    categoryId: String,
     date: LocalDate,
 ): GastoInput? {
     val cents = parseEurosToCents(amountText) ?: return null
     val concept = conceptText.trim().take(CONCEPT_MAX).ifEmpty { "Gasto" }
-    return GastoInput(concept, cents, category, date)
+    return GastoInput(concept, cents, categoryId, date)
 }
