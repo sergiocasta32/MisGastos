@@ -71,7 +71,7 @@ private const val STAGGER_MS = 70
  * "+" desplegable en órbita, como capa encima de toda la pantalla ([BoxScope] de quien lo pinta).
  * Al pulsarlo, el "+" gira hasta ser "×", el fondo se oscurece y salen dos botones redondos
  * girando alrededor del "+" (en sentido contrario a las agujas del reloj) hasta su sitio:
- * "Gasto" arriba (grande, se usa más) y "Categoría" a la izquierda (pequeño). Tocar fuera, "×" o
+ * "Gasto" arriba (grande, se usa más) y "Categoría" a su izquierda (pequeño). Tocar fuera, "×" o
  * Atrás lo recoge.
  *
  * Va fuera del Scaffold a propósito: el oscurecido tiene que tapar toda la pantalla MENOS este
@@ -108,7 +108,7 @@ fun BoxScope.AddMenu(
     ) {
         OrbitItem(
             expanded = expanded,
-            angleDegrees = -100f,
+            angleDegrees = -108f,
             delayMs = 0,
             icon = "€",
             label = stringResource(R.string.add_gasto),
@@ -122,7 +122,7 @@ fun BoxScope.AddMenu(
         )
         OrbitItem(
             expanded = expanded,
-            angleDegrees = -170f,
+            angleDegrees = -162f,
             delayMs = STAGGER_MS,
             icon = "🏷️",
             label = stringResource(R.string.add_category),

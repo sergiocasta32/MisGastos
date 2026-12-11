@@ -313,8 +313,8 @@ body:not([data-auth="out"]) .login{display:none}
 /* Punto de partida: el centro del + (30 px = medio botón). */
 .fab-orbit{position:fixed;right:calc(max(18px,env(safe-area-inset-right,0px)) + 30px);bottom:calc(22px + 30px + env(safe-area-inset-bottom,0px));width:0;height:0;z-index:20}
 .fab-arm{position:absolute;left:0;top:0;width:0;height:0;transform:rotate(0deg) translateX(0);transition:transform .2s ease-in}
-.fab-arm-gasto{--angle:-100deg}
-.fab-arm-cat{--angle:-170deg}
+.fab-arm-gasto{--angle:-108deg}
+.fab-arm-cat{--angle:-162deg}
 .fab-orbit.open .fab-arm{transform:rotate(var(--angle)) translateX(105px);transition:transform .5s cubic-bezier(.34,1.56,.64,1)}
 .fab-orbit.open .fab-arm-cat{transition-delay:.07s}
 .fab-item{position:absolute;left:0;top:0;transform:translate(-50%,-28px) rotate(calc(-1 * var(--angle)));transform-origin:50% 28px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;border:none;background:none;font-family:var(--font);cursor:pointer;
