@@ -76,6 +76,29 @@ class CategoriesViewModelTest {
     }
 
     @Test
+    fun openNew_atLimit_explainsLimit() = runTest {
+        val twenty = (1..20).map { Category("c$it", "C$it", color, "🐶", createdMs = it.toLong()) }
+        val viewModel = viewModel(FakeCategoriesRepository(twenty))
+        val messages = messagesOf(viewModel)
+
+        viewModel.openNew()
+
+        // El botón "Categoría" del "+" no puede quedarse callado: dice por qué no abre nada.
+        assertEquals(listOf(CategoriesMessage.Error(R.string.categories_limit)), messages)
+    }
+
+    @Test
+    fun openNew_whileLoading_saysNothing() = runTest {
+        val viewModel = viewModel(FakeCategoriesRepository(initial = null))
+        val messages = messagesOf(viewModel)
+
+        viewModel.openNew()
+
+        assertNull(viewModel.uiState.value.editor)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
     fun openNew_defaultColor() = runTest {
         val viewModel = viewModel(FakeCategoriesRepository(listOf(mascotas)))
 

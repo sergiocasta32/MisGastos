@@ -438,7 +438,11 @@ $('filterClear').onclick = () => {
  * `forGasto`: abierta con "➕ Nueva" desde la hoja del gasto.
  */
 function openCategoryEditor(category, forGasto) {
-  if (!category && !ui.canAddCategory(state)) return;
+  if (!category && !ui.canAddCategory(state)) {
+    // Sin cargar aún, nada; con 20 ya, se dice por qué no se abre (el botón no se queda callado).
+    if (state.categories.status !== 'loading') ui.toast('Máximo 20 categorías');
+    return;
+  }
   categoryEditor = { category, forGasto };
   ui.openCategoryEditor(category, defaultCategoryColor(state.categories.custom));
 }

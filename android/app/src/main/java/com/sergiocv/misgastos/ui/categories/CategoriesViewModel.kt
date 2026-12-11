@@ -91,10 +91,17 @@ class CategoriesViewModel(
             initialValue = CategoriesUiState(allCategories(emptyList()), loading = true),
         )
 
-    /** Abre la hoja para una nueva. Sin hueco (o sin cargar), no hace nada. */
+    /**
+     * Abre la hoja para una nueva. Sin cargar aún, no hace nada; sin hueco (ya hay 20), avisa
+     * "Máximo 20 categorías": el botón "Categoría" del "+" no puede quedarse callado.
+     */
     fun openNew(forGasto: Boolean = false) {
         val state = uiState.value
-        if (!state.canAdd) return
+        if (state.loading) return
+        if (!state.canAdd) {
+            messageChannel.trySend(CategoriesMessage.Error(R.string.categories_limit))
+            return
+        }
         editor.value = CategoryEditorState(null, forGasto, defaultCategoryColor(state.custom))
     }
 
