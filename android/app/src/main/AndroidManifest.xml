@@ -14,14 +14,32 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MisGastos">
 
+        <!-- singleTop: con la app abierta, el "+" del widget llega a onNewIntent en vez de abrir
+             otra pantalla encima. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- El atajo "Añadir gasto" del icono lo registra la app al abrirse
+                 (publishAddGastoShortcut): dinámico, para no cerrar la app abierta. -->
         </activity>
+
+        <!-- Widget de la pantalla de inicio (Glance). exported: el sistema le manda los avisos. -->
+        <receiver
+            android:name=".widget.MisGastosWidgetReceiver"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/misgastos_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

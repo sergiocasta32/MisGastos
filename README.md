@@ -24,6 +24,7 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
 - **Sincronización en tiempo real** entre dispositivos.
 - **Funciona sin conexión**: los gastos creados offline se guardan en local y se suben al recuperar la red.
 - Tema claro / oscuro.
+- Solo Android: **widget** en la pantalla de inicio con el total del mes y un botón **+**, y atajo **"Añadir gasto"** al mantener pulsado el icono.
 - Solo web: instalable como app (PWA) en Android y escritorio, y copia de seguridad exportando e importando los datos en JSON.
 
 ## Arquitectura

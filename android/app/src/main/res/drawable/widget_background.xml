@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo del widget: el degradado verde de la cabecera de la app (de arriba abajo). Texto blanco
+     encima: ≥ 4,5:1 en todo el degradado (peor caso 4,70 sobre #38806A). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:centerColor="#2F6D5B"
+        android:endColor="#38806A"
+        android:startColor="#1F5546" />
+    <corners android:radius="24dp" />
+</shape>

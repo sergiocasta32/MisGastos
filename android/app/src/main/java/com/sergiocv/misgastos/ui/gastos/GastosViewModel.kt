@@ -25,6 +25,7 @@ import com.sergiocv.misgastos.model.parseEurosToCents
 import com.sergiocv.misgastos.model.toggleComparedYear
 import com.sergiocv.misgastos.model.summarize
 import com.sergiocv.misgastos.model.yearSeries
+import com.sergiocv.misgastos.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -55,6 +56,7 @@ class GastosViewModel(
     private val gastos: GastosRepository,
     private val budgets: BudgetRepository,
     private val session: UserSession,
+    private val widgets: WidgetUpdater,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
@@ -178,6 +180,17 @@ class GastosViewModel(
         editor.value = EditorState(gasto = null)
     }
 
+    /**
+     * "Nuevo gasto" pedido desde fuera (atajo del icono o "+" del widget). Si ya hay una hoja de
+     * gasto abierta no hace nada: nunca se pierde lo que se está escribiendo. La del presupuesto
+     * sí se cambia por la de gasto. El periodo visible no cambia.
+     */
+    fun openNewFromShortcut() {
+        if (editor.value != null) return
+        budgetEditor.value = null
+        editor.value = EditorState(gasto = null)
+    }
+
     fun openEdit(gasto: Gasto) {
         editor.value = EditorState(gasto)
     }
@@ -214,6 +227,9 @@ class GastosViewModel(
                 messageChannel.trySend(GastosMessage.Error(R.string.error_save_rejected))
             }
         }
+        // Sin esperar al servidor: Firestore ya tiene el cambio en la caché del móvil, y la lectura
+        // del widget va después en su cola, así que lo incluye (también sin conexión).
+        widgets.requestUpdate()
         return true
     }
 
@@ -237,6 +253,7 @@ class GastosViewModel(
                 messageChannel.trySend(GastosMessage.Error(R.string.error_delete))
             }
         }
+        widgets.requestUpdate()
     }
 
     /**
@@ -259,6 +276,7 @@ class GastosViewModel(
                 messageChannel.trySend(GastosMessage.Error(R.string.error_restore))
             }
         }
+        widgets.requestUpdate()
     }
 
     /** Desde un chip de "Por categoría": la misma categoría quita el filtro; otra lo cambia. */
@@ -477,6 +495,7 @@ class GastosViewModel(
                     gastos = container.gastosRepository,
                     budgets = container.budgetRepository,
                     session = container.authRepository,
+                    widgets = container.widgetUpdater,
                 )
             }
         }
