@@ -8,6 +8,7 @@ import com.sergiocv.misgastos.model.GastoInput
 import com.sergiocv.misgastos.model.Period
 import com.sergiocv.misgastos.model.Trend
 import com.sergiocv.misgastos.model.ViewMode
+import com.sergiocv.misgastos.model.allCategories
 import com.sergiocv.misgastos.testutil.MainDispatcherRule
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -47,6 +48,9 @@ class GastosViewModelTest {
 
     private val budgets = FakeBudgetRepository()
 
+    /** Sin categorías propias, ya cargadas (como en la mayoría de los tests). */
+    private val categories = FakeCategoriesRepository()
+
     private val widgets = FakeWidgetUpdater()
 
     private val pan = Gasto(
@@ -67,8 +71,11 @@ class GastosViewModelTest {
      * Crea el ViewModel y se suscribe a uiState: con WhileSubscribed, sin nadie mirando
      * no se escucha el repositorio. backgroundScope se cancela solo al acabar el test.
      */
-    private fun TestScope.viewModel(session: FakeUserSession = FakeUserSession()): GastosViewModel {
-        val viewModel = GastosViewModel(repository, budgets, session, widgets, clock)
+    private fun TestScope.viewModel(
+        session: FakeUserSession = FakeUserSession(),
+        categoryRepository: FakeCategoriesRepository = categories,
+    ): GastosViewModel {
+        val viewModel = GastosViewModel(repository, budgets, categoryRepository, session, widgets, clock)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
@@ -660,6 +667,92 @@ class GastosViewModelTest {
         assertEquals(Category.COMIDA.id, viewModel.uiState.value.categoryFilter)
         repository.resultsFor(year(2025)).emit(listOf(luz, leche))
         assertEquals(listOf(leche), viewModel.uiState.value.listItems)
+    }
+
+    // ---------- Categorías propias ----------
+
+    private val mascotas = Category("custom-1", "Mascotas", 0xFF1F8A8A, "🐶", createdMs = 1)
+
+    private val pienso = pan.copy(id = "g4", concept = "Pienso", amountCents = 3000, categoryId = mascotas.id)
+
+    @Test
+    fun categories_customAppearInState() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(emptyList())
+
+        categories.results.emit(listOf(mascotas))
+
+        assertEquals(allCategories(listOf(mascotas)), viewModel.uiState.value.categories)
+    }
+
+    @Test
+    fun loading_untilCategoriesArrive() = runTest {
+        val notYet = FakeCategoriesRepository(initial = null)
+        val viewModel = viewModel(categoryRepository = notYet)
+
+        repository.resultsFor(month(2025, 3)).emit(listOf(pienso))
+        // Sin las categorías, el gasto saldría en "Otros": no se pinta nada todavía.
+        assertTrue(viewModel.uiState.value.loading)
+
+        notYet.results.emit(listOf(mascotas))
+
+        val state = viewModel.uiState.value
+        assertFalse(state.loading)
+        assertEquals(listOf(mascotas), state.summary.byCategory.map { it.category })
+    }
+
+    @Test
+    fun summary_deletedCategory_countsAsOtros() = runTest {
+        val viewModel = viewModel()
+
+        // "custom-1" no está en la lista de categorías (sin propias): se borró.
+        repository.resultsFor(month(2025, 3)).emit(listOf(pienso))
+
+        assertEquals(listOf(Category.OTROS), viewModel.uiState.value.summary.byCategory.map { it.category })
+    }
+
+    @Test
+    fun filter_customKeptAcrossPeriodChange() = runTest {
+        categories.results.emit(listOf(mascotas))
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pienso, pan))
+        viewModel.toggleCategory(mascotas.id)
+
+        viewModel.shiftPeriod(1)
+        repository.resultsFor(month(2025, 4)).emit(listOf(pienso.copy(id = "g5"), pan))
+
+        val state = viewModel.uiState.value
+        assertEquals(mascotas.id, state.categoryFilter)
+        assertEquals(listOf("g5"), state.listItems.map { it.id })
+    }
+
+    @Test
+    fun filter_clearedWhenCategoryDeleted() = runTest {
+        categories.results.emit(listOf(mascotas))
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pienso, pan))
+        viewModel.toggleCategory(mascotas.id)
+
+        categories.results.emit(emptyList())
+        assertNull(viewModel.uiState.value.categoryFilter)
+
+        // Deshacer el borrado la devuelve, pero el filtro no vuelve solo.
+        categories.results.emit(listOf(mascotas))
+        assertNull(viewModel.uiState.value.categoryFilter)
+    }
+
+    @Test
+    fun categoriesFail_fixedOnly_noMessage() = runTest {
+        val failing = FakeCategoriesRepository().apply { watchError = RuntimeException("sin permiso") }
+        val viewModel = viewModel(categoryRepository = failing)
+        val messages = messagesOf(viewModel)
+
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan))
+
+        val state = viewModel.uiState.value
+        assertEquals(Category.FIXED, state.categories)
+        assertFalse(state.loading)
+        assertTrue(messages.isEmpty())
     }
 
     // ---- Presupuesto mensual (hoy: 15 de marzo de 2025, quedan 17 días contando hoy) ----
