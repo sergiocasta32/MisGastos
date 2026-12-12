@@ -436,6 +436,9 @@ class GastosViewModel(
         if (selected.isEmpty() || state.loading || state.loadFailed) return selected
         val pruned = pruneSelection(selected, state.listItems.map { it.id })
         if (pruned != selected) selectedIds.compareAndSet(selected, pruned)
+        // Se ha salido del modo: la hoja "Mover a…" se cierra de verdad (no solo deja de verse),
+        // o volvería a aparecer sola con la próxima pulsación larga.
+        if (pruned.isEmpty()) moveSheet.value = false
         return pruned
     }
 

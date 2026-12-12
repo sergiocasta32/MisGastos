@@ -139,13 +139,17 @@ class FirestoreGastosRepository(private val firestore: FirebaseFirestore) : Gast
         inBatches(gastos) { batch, gasto -> batch.set(gastosOf(uid).document(gasto.id), restoredFields(gasto)) }
     }
 
-    /** Escribe [items] en bloques de [BATCH_LIMIT]; [write] añade la operación de cada uno al bloque. */
+    /**
+     * Escribe [items] en bloques de [BATCH_LIMIT]; [write] añade la operación de cada uno al bloque.
+     * Se mandan TODOS los bloques primero y solo después se espera al servidor: commit() aplica
+     * cada bloque en la caché local al momento, así que sin conexión se ven todos los cambios a la
+     * vez (si se esperase entre bloques, los siguientes no saldrían hasta volver la red).
+     */
     private suspend fun <T> inBatches(items: List<T>, write: (WriteBatch, T) -> Unit) {
-        items.chunked(BATCH_LIMIT).forEach { chunk ->
-            val batch = firestore.batch()
-            chunk.forEach { write(batch, it) }
-            batch.commit().await()
+        val commits = items.chunked(BATCH_LIMIT).map { chunk ->
+            firestore.batch().apply { chunk.forEach { write(this, it) } }.commit()
         }
+        commits.forEach { it.await() }
     }
 
     private companion object {

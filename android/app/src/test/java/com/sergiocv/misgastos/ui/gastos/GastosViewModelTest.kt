@@ -801,6 +801,22 @@ class GastosViewModelTest {
         assertFalse(viewModel.uiState.value.moveSheetOpen)
     }
 
+    @Test
+    fun moveSheet_closedWhenPruneEmptiesSelection() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz))
+        viewModel.startSelection(pan)
+        viewModel.openMove()
+
+        // Otro dispositivo borra "Pan" con la hoja abierta: se sale del modo.
+        repository.resultsFor(month(2025, 3)).emit(listOf(luz))
+        // Más tarde, una pulsación larga nueva no debe traer la hoja "Mover a…" de vuelta.
+        viewModel.startSelection(luz)
+
+        assertTrue(viewModel.uiState.value.selecting)
+        assertFalse(viewModel.uiState.value.moveSheetOpen)
+    }
+
     /** Con pan (Comida) y luz (Hogar) cargados y los dos marcados. */
     private suspend fun TestScope.viewModelWithTwoSelected(): GastosViewModel {
         val viewModel = viewModel()
