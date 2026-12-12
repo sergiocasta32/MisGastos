@@ -89,6 +89,28 @@ export const filterByCategory = (gastos, categoryId, categories) => (categoryId
   ? gastos.filter((g) => resolveCategory(g.category, categories).id === categoryId)
   : gastos);
 
+// ---------- Selección de varios gastos (igual que Selection.kt en Android) ----------
+// La selección es un Set de ids (vacío = fuera del modo). Las funciones devuelven un Set NUEVO:
+// nunca cambian el que reciben. "Visibles" son los ids de la lista con el filtro aplicado.
+
+/** Marca `id` si no lo estaba y lo desmarca si lo estaba. */
+export function toggleSelection(selected, id) {
+  const next = new Set(selected);
+  if (next.has(id)) next.delete(id); else next.add(id);
+  return next;
+}
+
+/** "Todo": si ya están marcados todos los visibles, ninguno; si no, exactamente los visibles. */
+export const selectAllOrNone = (selected, visibleIds) => (visibleIds.every((id) => selected.has(id))
+  ? new Set()
+  : new Set(visibleIds));
+
+/** Quita los marcados que ya no se ven (filtro nuevo o gasto borrado en otro dispositivo). */
+export const pruneSelection = (selected, visibleIds) => {
+  const visible = new Set(visibleIds);
+  return new Set([...selected].filter((id) => visible.has(id)));
+};
+
 export const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',

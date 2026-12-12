@@ -91,6 +91,15 @@
             <span id="filterName"></span>
             <button type="button" class="filter-clear" id="filterClear" aria-label="Quitar filtro">✕</button>
           </div>
+          <button type="button" class="btn btn-ghost btn-small select-btn" id="selectBtn" hidden>Seleccionar</button>
+        </div>
+        <!-- Modo selección: sustituye al título "Movimientos" y se queda fija arriba al bajar. -->
+        <div class="select-bar" id="selectBar" hidden>
+          <button type="button" class="select-exit" id="selExit" aria-label="Salir de la selección">✕</button>
+          <span class="select-count" id="selCount" aria-live="polite"></span>
+          <button type="button" class="btn btn-ghost btn-small" id="selAll">Todo</button>
+          <button type="button" class="btn btn-primary btn-small" id="selMove">Mover a…</button>
+          <button type="button" class="btn btn-danger btn-small" id="selDelete" aria-label="Borrar">🗑</button>
         </div>
         <div id="movs"></div>
       </section>
@@ -183,6 +192,17 @@
     </div>
     <div class="sheet-actions">
       <button class="btn btn-ghost" id="closeMenuBtn">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hoja "Mover N gastos a…": una fila-botón por categoría -->
+<div class="sheet-bg" id="moveBg">
+  <div class="sheet" role="dialog" aria-labelledby="moveTitle">
+    <h3 id="moveTitle">Mover a…</h3>
+    <ul class="cat-list" id="moveList"></ul>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" id="moveCancelBtn">Cancelar</button>
     </div>
   </div>
 </div>

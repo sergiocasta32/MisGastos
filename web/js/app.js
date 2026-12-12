@@ -1,14 +1,15 @@
 // Orquestador: estado de la app + conexión entre la UI y los datos.
 import { signInWithGoogle, signOutUser, watchAuth } from './auth.js';
 import {
-  clearBudget, createCategory, createGasto, deleteCategory, deleteGasto, exportData, importData,
-  newCategoryId, restoreCategory, restoreGasto, saveBudget, updateCategory, updateGasto, watchBudget,
-  watchCategories, watchGastos, watchOldestDate,
+  clearBudget, createCategory, createGasto, deleteCategory, deleteGasto, deleteGastos, exportData,
+  importData, newCategoryId, restoreCategory, restoreGasto, restoreGastos, saveBudget,
+  setGastoCategories, updateCategory, updateGasto, watchBudget, watchCategories, watchGastos,
+  watchOldestDate,
 } from './db.js';
 import {
-  allCategories, availableYears, defaultCategoryColor, defaultComparedYears, planImport,
-  parseIsoDate, periodRange, periodTransition, shiftDate, toggleComparedYear,
-  validateCategoryName, yearSeries,
+  allCategories, availableYears, defaultCategoryColor, defaultComparedYears, filterByCategory,
+  parseIsoDate, periodRange, periodTransition, planImport, pruneSelection, resolveCategory,
+  selectAllOrNone, shiftDate, toggleComparedYear, toggleSelection, validateCategoryName, yearSeries,
 } from './model.js';
 import * as ui from './ui.js';
 
@@ -43,10 +44,36 @@ const state = {
   categories: { status: 'loading', custom: [] }, // status: 'loading' | 'ok' | 'failed'
   unsubscribeCategories: null,
   lastDeletedCategory: null, // última categoría borrada, mientras se puede deshacer
+  // ---- Modo selección (varios gastos del periodo visible) ----
+  selectMode: false, // en la web se entra con "Seleccionar", aún sin ninguno marcado
+  selection: new Set(), // ids marcados
+  lastMoved: null, // Map id → categoría que tenía antes de "Mover a…" (para deshacer)
+  lastDeletedMany: null, // gastos borrados a la vez (para deshacer)
 };
 
 /** Lista completa (fijas + propias) en el orden en que se muestra. */
 const currentCategories = () => allCategories(state.categories.custom);
+
+/** Ids de los gastos que se ven en la lista (con el filtro aplicado). */
+const visibleIds = () => filterByCategory(state.gastos, state.categoryFilter, currentCategories())
+  .map((g) => g.id);
+
+/** Sale del modo selección (✕, Esc, cambio de periodo o de usuario, mover, borrar…). */
+function exitSelection() {
+  state.selectMode = false;
+  state.selection = new Set();
+  ui.closeMoveSheet();
+}
+
+/**
+ * Pone la selección nueva; si se ha quedado sin ninguno marcado, sale del modo (en la web se
+ * puede estar en el modo sin marcados solo justo después de pulsar "Seleccionar").
+ */
+function setSelection(next) {
+  const hadSome = state.selection.size > 0;
+  state.selection = next;
+  if (hadSome && next.size === 0) exitSelection();
+}
 
 /**
  * Hoja de categoría abierta: { category } (null = nueva) y `forGasto` (abierta con "➕ Nueva"
@@ -54,7 +81,16 @@ const currentCategories = () => allCategories(state.categories.custom);
  */
 let categoryEditor = null;
 
-const render = () => ui.render(state);
+/**
+ * Pinta el estado. Antes, con el periodo ya cargado, quita de la selección los gastos que ya no
+ * se ven (filtro nuevo, o borrados en otro dispositivo): nunca se mueve ni se borra lo que no se ve.
+ */
+const render = () => {
+  if (state.selection.size && !state.loading && state.categories.status !== 'loading') {
+    setSelection(pruneSelection(state.selection, visibleIds()));
+  }
+  ui.render(state);
+};
 
 const reportError = (message) => (error) => {
   console.error(error);
@@ -84,6 +120,9 @@ watchAuth((user) => {
   state.shownPeriod = null; // al entrar, el primer periodo aparece sin animación
   state.categoryFilter = null; // cada sesión empieza sin filtro
   state.lastDeleted = null;
+  state.lastMoved = null;
+  state.lastDeletedMany = null;
+  exitSelection();
   ui.showScreen(user ? 'in' : 'out');
   if (!user) return;
   // El gasto más antiguo se escucha durante toda la sesión (una lectura): dice desde qué año
@@ -163,6 +202,7 @@ function stopListening() {
 
 function listenToPeriod() {
   stopListening();
+  exitSelection(); // otro periodo u otra vista: nunca quedan marcados gastos que no se ven
   state.gastos = [];
   state.loading = true;
   state.loadFailed = false;
@@ -332,9 +372,17 @@ $('addCategoryBtn').onclick = () => {
   openCategoryEditor(null, false);
 };
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && ui.isFabOpen()) {
+  if (e.key !== 'Escape') return;
+  if (ui.isFabOpen()) {
     ui.setFabOpen(false);
     $('addBtn').focus();
+  } else if (ui.isMoveSheetOpen()) {
+    ui.closeMoveSheet(); // primero se cierra la hoja; otro Esc ya sale del modo
+    $('selMove').focus();
+  } else if (state.selectMode) {
+    exitSelection();
+    render();
+    $('movsTitle').focus();
   }
 });
 
@@ -390,20 +438,118 @@ $('deleteBtn').onclick = () => {
   ui.closeSheet();
 };
 
+/** En el modo selección: marca o desmarca la fila `id` y le devuelve el foco tras repintar. */
+function toggleRow(id) {
+  setSelection(toggleSelection(state.selection, id));
+  render();
+  ui.focusRow(id);
+}
+
 // Delegación: un único listener en la lista en vez de uno por fila.
 $('movs').onclick = (e) => {
+  const row = e.target.closest('.mov');
+  // En el modo selección, tocar una fila la marca o desmarca: nunca abre la hoja ni borra.
+  if (state.selectMode) {
+    if (row) toggleRow(row.dataset.id);
+    return;
+  }
   const del = e.target.closest('.del');
   if (del) { deleteNow(del.dataset.id); return; }
-  const row = e.target.closest('.mov');
   if (row) openGastoSheet(state.gastos.find((g) => g.id === row.dataset.id));
 };
 $('movs').onkeydown = (e) => {
   // Solo con el foco en la fila: Enter sobre su × es borrar (lo hace el click), no editar.
   const row = e.target.closest('.mov');
-  if (row && e.target === row && e.key === 'Enter') {
+  if (!row || e.target !== row) return;
+  if (state.selectMode && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault(); // Espacio no debe hacer scroll
+    toggleRow(row.dataset.id);
+  } else if (e.key === 'Enter') {
     openGastoSheet(state.gastos.find((g) => g.id === row.dataset.id));
   }
 };
+
+// ---------- Modo selección: Seleccionar, Todo, Mover a…, Borrar ----------
+
+$('selectBtn').onclick = () => {
+  state.selectMode = true;
+  state.selection = new Set();
+  ui.setFabOpen(false);
+  render();
+  $('movs').querySelector('.mov')?.focus();
+};
+$('selExit').onclick = () => {
+  exitSelection();
+  render();
+  $('movsTitle').focus();
+};
+$('selAll').onclick = () => {
+  setSelection(selectAllOrNone(state.selection, visibleIds()));
+  render();
+  if (!state.selectMode) $('movsTitle').focus();
+};
+$('selMove').onclick = () => {
+  if (state.selection.size) ui.openMoveSheet(state.selection.size, currentCategories());
+};
+$('moveCancelBtn').onclick = ui.closeMoveSheet;
+$('moveBg').onclick = (e) => { if (e.target === e.currentTarget) ui.closeMoveSheet(); };
+
+/** Los gastos marcados, en el orden de la lista. */
+const selectedGastos = () => state.gastos.filter((g) => state.selection.has(g.id));
+
+/**
+ * Mueve todos los marcados a `categoryId` en batches y sale del modo. Para deshacer se guarda la
+ * categoría que tenía CADA uno (pueden venir de varias). Sin esperar al servidor.
+ */
+$('moveList').onclick = (e) => {
+  const button = e.target.closest('button[data-id]');
+  if (!button) return;
+  const categoryId = button.dataset.id;
+  const chosen = selectedGastos();
+  if (!chosen.length) return;
+  const name = resolveCategory(categoryId, currentCategories()).name;
+  const moved = new Map(chosen.map((g) => [g.id, g.category]));
+  setGastoCategories(state.user.uid, new Map(chosen.map((g) => [g.id, categoryId])))
+    .catch(reportError('No se pudieron mover los gastos'));
+  exitSelection();
+  render();
+  state.lastMoved = moved;
+  const n = chosen.length;
+  ui.undoToast(n === 1 ? `1 gasto movido a ${name}` : `${n} gastos movidos a ${name}`, undoMove, () => {
+    if (state.lastMoved === moved) state.lastMoved = null;
+  });
+  $('movsTitle').focus();
+};
+
+/** Deshacer mover: cada gasto vuelve a SU categoría anterior. Un segundo toque no hace nada. */
+function undoMove() {
+  const moved = state.lastMoved;
+  if (!moved) return;
+  state.lastMoved = null;
+  setGastoCategories(state.user.uid, moved).catch(reportError('No se pudieron mover los gastos'));
+}
+
+/** Borra todos los marcados en batches, sin preguntar, y ofrece Deshacer. */
+$('selDelete').onclick = () => {
+  const chosen = selectedGastos();
+  if (!chosen.length) return;
+  deleteGastos(state.user.uid, chosen.map((g) => g.id)).catch(reportError('No se pudieron borrar los gastos'));
+  exitSelection();
+  render();
+  state.lastDeletedMany = chosen;
+  ui.undoToast(chosen.length === 1 ? 'Gasto borrado' : `${chosen.length} gastos borrados`, undoDeleteMany, () => {
+    if (state.lastDeletedMany === chosen) state.lastDeletedMany = null;
+  });
+  $('movsTitle').focus();
+};
+
+/** Deshacer borrar varios: los recrea con su id y su fecha. Un segundo toque no hace nada. */
+function undoDeleteMany() {
+  const gastos = state.lastDeletedMany;
+  if (!gastos) return;
+  state.lastDeletedMany = null;
+  restoreGastos(state.user.uid, gastos).catch(reportError('No se pudieron recuperar los gastos'));
+}
 
 // ---------- Filtro por categoría ----------
 

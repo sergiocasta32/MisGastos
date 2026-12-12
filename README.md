@@ -21,6 +21,7 @@ App personal de control de gastos mensuales y anuales, con **un único backend F
 - Añadir, editar y borrar gastos desde una hoja inferior. Borrar no pregunta: se ofrece **Deshacer** unos segundos, y el gasto vuelve exactamente a su sitio.
 - **Filtrar los movimientos por categoría** tocando su chip en "Por categoría" (el total y el desglose siguen mostrando el periodo entero).
 - **Categorías propias** además de las 7 fijas: nombre, icono y color, creadas desde el botón **+ Añadir** (se despliega en *Gasto* y *Categoría*), desde "Categorías" en el menú o con **➕ Nueva** mientras apuntas un gasto. Se pueden cambiar y borrar (con Deshacer); los gastos de una categoría borrada se ven en "Otros".
+- **Seleccionar varios gastos** (mantener pulsado en Android, botón *Seleccionar* en la web) para **moverlos a otra categoría** o **borrarlos** de una vez, con Deshacer: cada gasto vuelve a su categoría o a su sitio.
 - **Presupuesto mensual**: en la vista mensual, "Te quedan X de Y" con una barra verde, ámbar (desde el 80 %) o roja (pasado) y, en el mes en curso, cuánto puedes gastar al día hasta fin de mes.
 - **Sincronización en tiempo real** entre dispositivos.
 - **Funciona sin conexión**: los gastos creados offline se guardan en local y se suben al recuperar la red.
