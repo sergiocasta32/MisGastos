@@ -37,7 +37,14 @@ data class GastosUiState(
     val budget: BudgetUiState = BudgetUiState.Hidden,
     /** Hoja del presupuesto abierta (null = cerrada). */
     val budgetEditor: BudgetEditorState? = null,
+    /** Ids de los gastos marcados en el modo selección (vacío = fuera del modo). */
+    val selection: Set<String> = emptySet(),
+    /** Hoja "Mover a…" abierta (solo en el modo selección). */
+    val moveSheetOpen: Boolean = false,
 ) {
+    /** true mientras se están marcando gastos (hay al menos uno marcado). */
+    val selecting: Boolean get() = selection.isNotEmpty()
+
     /** Lo que muestra la lista de movimientos: [summary] filtrado por [categoryFilter]. */
     val listItems: List<Gasto> get() = filterByCategory(summary.items, categoryFilter, categories)
 

@@ -669,6 +669,138 @@ class GastosViewModelTest {
         assertEquals(listOf(leche), viewModel.uiState.value.listItems)
     }
 
+    // ---------- Seleccionar varios ----------
+
+    @Test
+    fun startSelection_marksThatGasto() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz))
+
+        viewModel.startSelection(pan)
+
+        val state = viewModel.uiState.value
+        assertEquals(setOf(pan.id), state.selection)
+        assertTrue(state.selecting)
+    }
+
+    @Test
+    fun startSelection_whileLoading_ignored() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.startSelection(pan)
+
+        assertFalse(viewModel.uiState.value.selecting)
+    }
+
+    @Test
+    fun toggle_lastOne_exitsMode() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz))
+
+        viewModel.startSelection(pan)
+        viewModel.toggleSelected(luz)
+        assertEquals(setOf(pan.id, luz.id), viewModel.uiState.value.selection)
+        viewModel.toggleSelected(pan)
+        viewModel.toggleSelected(luz)
+
+        assertFalse(viewModel.uiState.value.selecting)
+    }
+
+    @Test
+    fun selectAll_respectsFilter() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
+        viewModel.toggleCategory(Category.COMIDA.id)
+
+        viewModel.startSelection(pan)
+        viewModel.selectAll()
+
+        assertEquals(setOf(pan.id, leche.id), viewModel.uiState.value.selection)
+    }
+
+    @Test
+    fun prune_byFilter() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
+        viewModel.startSelection(pan)
+        viewModel.toggleSelected(luz)
+
+        viewModel.toggleCategory(Category.COMIDA.id)
+        assertEquals(setOf(pan.id), viewModel.uiState.value.selection)
+
+        // Al quitar el filtro, "Luz" vuelve a verse pero no vuelve a estar marcada.
+        viewModel.clearCategoryFilter()
+        assertEquals(setOf(pan.id), viewModel.uiState.value.selection)
+    }
+
+    @Test
+    fun prune_whenGastoDisappears_exitsIfEmpty() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz))
+        viewModel.startSelection(pan)
+
+        // Otro dispositivo borra "Pan".
+        repository.resultsFor(month(2025, 3)).emit(listOf(luz))
+
+        assertFalse(viewModel.uiState.value.selecting)
+    }
+
+    @Test
+    fun periodChange_clearsSelection() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan))
+        viewModel.startSelection(pan)
+
+        viewModel.shiftPeriod(1)
+        assertFalse(viewModel.uiState.value.selecting)
+
+        repository.resultsFor(month(2025, 4)).emit(listOf(pan))
+        viewModel.startSelection(pan)
+        viewModel.setMode(ViewMode.YEAR)
+        assertFalse(viewModel.uiState.value.selecting)
+    }
+
+    @Test
+    fun userChange_clearsSelection() = runTest {
+        val session = FakeUserSession()
+        val viewModel = viewModel(session)
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan))
+        viewModel.startSelection(pan)
+
+        session.uid.value = "uid-2"
+
+        assertFalse(viewModel.uiState.value.selecting)
+    }
+
+    @Test
+    fun shortcut_clearsSelection() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan))
+        viewModel.startSelection(pan)
+
+        viewModel.openNewFromShortcut()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.selecting)
+        assertNotNull(state.editing)
+    }
+
+    @Test
+    fun moveSheet_onlyWhileSelecting() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan))
+
+        viewModel.openMove()
+        assertFalse(viewModel.uiState.value.moveSheetOpen)
+
+        viewModel.startSelection(pan)
+        viewModel.openMove()
+        assertTrue(viewModel.uiState.value.moveSheetOpen)
+
+        viewModel.clearSelection()
+        assertFalse(viewModel.uiState.value.moveSheetOpen)
+    }
+
     // ---------- Categorías propias ----------
 
     private val mascotas = Category("custom-1", "Mascotas", 0xFF1F8A8A, "🐶", createdMs = 1)

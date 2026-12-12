@@ -99,6 +99,15 @@ class GastosViewModel(
     private val budgetEditor = MutableStateFlow<BudgetEditorState?>(null)
 
     /**
+     * Ids marcados en el modo selección (vacío = fuera del modo). Como el filtro, vive fuera de la
+     * escucha del periodo; pero al cambiar de periodo, vista o usuario se vacía (ver uiState).
+     */
+    private val selectedIds = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Hoja "Mover a…" abierta. */
+    private val moveSheet = MutableStateFlow(false)
+
+    /**
      * Presupuesto del usuario en tiempo real. Depende solo del usuario, no del periodo: por eso
      * se combina fuera de la escucha del periodo y no se reabre al cambiar de mes.
      */
@@ -134,11 +143,17 @@ class GastosViewModel(
             // La selección de años comparados es de ESE año: con otro periodo, vuelve a la de por defecto.
             .flatMapLatest { (uid, period) ->
                 userCompared.value = null
+                // Otro periodo u otro usuario: nunca quedan marcados gastos que no se están viendo.
+                selectedIds.value = emptySet()
+                moveSheet.value = false
                 watchPeriod(uid, period)
             }
             .combine(editor) { state, editing -> state.copy(editing = editing) }
             // Después de flatMapLatest: un cambio de periodo no reinicia el filtro.
             .combine(categoryFilter) { state, filter -> state.copy(categoryFilter = keepFilter(state, filter)) }
+            // Después del filtro: la poda usa la lista ya filtrada (listItems).
+            .combine(selectedIds) { state, selected -> state.copy(selection = keepSelection(state, selected)) }
+            .combine(moveSheet) { state, open -> state.copy(moveSheetOpen = open && state.selecting) }
             // También después: cambiar de mes no reabre la escucha del presupuesto.
             .combine(budgetLoad) { state, load -> state.copy(budget = budgetUiState(state, load, today())) }
             .combine(budgetEditor) { state, editing -> state.copy(budgetEditor = editing) }
@@ -191,6 +206,7 @@ class GastosViewModel(
     fun openNewFromShortcut() {
         if (editor.value != null) return
         budgetEditor.value = null
+        clearSelection() // se apunta un gasto: el modo selección se abandona
         editor.value = EditorState(gasto = null)
     }
 
@@ -301,6 +317,51 @@ class GastosViewModel(
         if (state.categories.any { it.id == filter }) return filter
         categoryFilter.compareAndSet(filter, null)
         return null
+    }
+
+    /** Pulsación larga en un gasto: entra en el modo selección con él marcado (no mientras carga). */
+    fun startSelection(gasto: Gasto) {
+        if (uiState.value.loading) return
+        selectedIds.value = setOf(gasto.id)
+    }
+
+    /** En el modo selección, tocar un gasto lo marca o desmarca. */
+    fun toggleSelected(gasto: Gasto) {
+        selectedIds.update { toggleSelection(it, gasto.id) }
+    }
+
+    /** "Todo": marca todos los gastos visibles (con el filtro aplicado) o, si ya lo están, ninguno. */
+    fun selectAll() {
+        val visible = uiState.value.listItems.map { it.id }
+        selectedIds.update { selectAllOrNone(it, visible) }
+    }
+
+    /** Sale del modo selección (✕ o Atrás). */
+    fun clearSelection() {
+        selectedIds.value = emptySet()
+        moveSheet.value = false
+    }
+
+    /** Abre la hoja "Mover a…" (solo con gastos marcados). */
+    fun openMove() {
+        if (selectedIds.value.isNotEmpty()) moveSheet.value = true
+    }
+
+    fun closeMove() {
+        moveSheet.value = false
+    }
+
+    /**
+     * La selección que se ve: [selected] sin los gastos que ya no están en la lista (filtro nuevo,
+     * o borrados desde otro dispositivo). Se corrige también [selection], para que quitar luego el
+     * filtro no los vuelva a marcar. Solo con el periodo ya cargado: mientras carga, la lista aún
+     * no es la buena (y al cambiar de periodo la selección ya se vació).
+     */
+    private fun keepSelection(state: GastosUiState, selected: Set<String>): Set<String> {
+        if (selected.isEmpty() || state.loading || state.loadFailed) return selected
+        val pruned = pruneSelection(selected, state.listItems.map { it.id })
+        if (pruned != selected) selectedIds.compareAndSet(selected, pruned)
+        return pruned
     }
 
     /** Abre la hoja del presupuesto con el importe actual (si lo hay) para precargar el campo. */
