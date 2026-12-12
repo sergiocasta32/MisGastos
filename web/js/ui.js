@@ -76,8 +76,8 @@ export function render(appState) {
     state.selectMode ? state.selection : null,
   );
   renderSelection(state, listItems.length > 0 && !loading);
-  // Si hay hojas abiertas que muestran categorías, se ponen al día (p. ej. llega una nueva).
-  refreshCategoryViews(categories, canAddCategory(state));
+  // Si hay hojas abiertas que muestran categorías o los marcados, se ponen al día.
+  refreshCategoryViews(categories, canAddCategory(state), state.selection.size);
 }
 
 // ---------- Modo selección ----------
@@ -109,12 +109,26 @@ export function focusRow(id) {
 
 /** Hoja "Mover N gastos a…": una fila-botón por categoría (nombres siempre escapados). */
 export function openMoveSheet(count, categories) {
+  fillMoveSheet(count, categories);
+  openBackdrop('moveBg');
+  setTimeout(() => $('moveList').querySelector('button')?.focus(), 50);
+}
+
+/** Lo último que se pintó en la hoja "Mover a…" (para no rehacerla si nada ha cambiado). */
+let lastMoveKey = null;
+
+/**
+ * Título y lista de la hoja. Solo se rehace si cambia el número de marcados o alguna categoría:
+ * rehacer la lista sin motivo (p. ej. al sincronizar un gasto) le quitaría el foco al teclado.
+ */
+function fillMoveSheet(count, categories) {
+  const key = `${count}|${categories.map((c) => `${c.id}:${c.name}:${c.icon}:${c.color}`).join(',')}`;
+  if (key === lastMoveKey) return;
+  lastMoveKey = key;
   $('moveTitle').textContent = count === 1 ? 'Mover 1 gasto a…' : `Mover ${count} gastos a…`;
   $('moveList').innerHTML = categories
     .map((c) => `<li><button type="button" data-id="${escapeHtml(c.id)}">${categoryItem(c)}</button></li>`)
     .join('');
-  openBackdrop('moveBg');
-  setTimeout(() => $('moveList').querySelector('button')?.focus(), 50);
 }
 
 export const closeMoveSheet = () => closeBackdrop('moveBg');
@@ -524,9 +538,12 @@ export function pickSheetCategory(category) {
 const isOpen = (id) => $(id).classList.contains('open') && !$(id).classList.contains('closing');
 
 /** Pone al día lo que muestra categorías en las hojas abiertas (las llama render()). */
-function refreshCategoryViews(categories, canAdd) {
+function refreshCategoryViews(categories, canAdd, selectedCount) {
   if (isOpen('sheetBg')) fillCategorySelect(categories, canAdd, $('fCat').dataset.previous);
   if (isOpen('catsBg')) renderCategoriesSheet(categories, canAdd);
+  // "Mover a…": al día con los marcados (la poda puede quitar alguno) y con las categorías (se
+  // puede crear o borrar una en otro dispositivo), como en Android.
+  if (isOpen('moveBg') && selectedCount > 0) fillMoveSheet(selectedCount, categories);
 }
 
 // ---------- Hoja de categorías (lista) ----------
