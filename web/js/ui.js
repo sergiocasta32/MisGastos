@@ -66,16 +66,73 @@ export function render(appState) {
   const filterName = categoryFilter ? resolveCategory(categoryFilter, categories).name : null;
   renderFilterLine(filterName);
   // El filtro forma parte de la clave de la lista: ponerlo o quitarlo no anima filas como nuevas.
+  const listItems = filterByCategory(items, categoryFilter, categories);
   renderList(
-    filterByCategory(items, categoryFilter, categories),
+    listItems,
     loading,
     `${key}:${categoryFilter ?? ''}`,
     filterName,
     categories,
+    state.selectMode ? state.selection : null,
   );
-  // Si hay hojas abiertas que muestran categorías, se ponen al día (p. ej. llega una nueva).
-  refreshCategoryViews(categories, canAddCategory(state));
+  renderSelection(state, listItems.length > 0 && !loading);
+  // Si hay hojas abiertas que muestran categorías o los marcados, se ponen al día.
+  refreshCategoryViews(categories, canAddCategory(state), state.selection.size);
 }
+
+// ---------- Modo selección ----------
+
+const selectedCountText = (n) => (n === 1 ? '1 seleccionado' : `${n} seleccionados`);
+
+/**
+ * Fuera del modo: el botón "Seleccionar" (solo con gastos ya cargados). Dentro: la barra con el
+ * número de marcados en lugar del título, y el "+" oculto (clase en body, ver styles.css).
+ */
+function renderSelection({ selectMode, selection }, hasItems) {
+  document.body.classList.toggle('selecting', selectMode);
+  $('selectBtn').hidden = selectMode || !hasItems;
+  $('movsTitle').hidden = selectMode;
+  $('selectBar').hidden = !selectMode;
+  if (selectMode) $('selCount').textContent = selectedCountText(selection.size);
+}
+
+// La barra de selección se queda fija justo debajo de la cabecera, que también es fija: su alto
+// cambia (gira el móvil, cambia la letra), así que se mide y se pasa al CSS como --header-h.
+new ResizeObserver(([entry]) => {
+  document.documentElement.style.setProperty('--header-h', `${entry.target.offsetHeight}px`);
+}).observe(document.querySelector('header'));
+
+/** Después de repintar la lista, devuelve el foco a la fila `id` (si sigue en ella). */
+export function focusRow(id) {
+  $('movs').querySelector(`.mov[data-id="${CSS.escape(id)}"]`)?.focus();
+}
+
+/** Hoja "Mover N gastos a…": una fila-botón por categoría (nombres siempre escapados). */
+export function openMoveSheet(count, categories) {
+  fillMoveSheet(count, categories);
+  openBackdrop('moveBg');
+  setTimeout(() => $('moveList').querySelector('button')?.focus(), 50);
+}
+
+/** Lo último que se pintó en la hoja "Mover a…" (para no rehacerla si nada ha cambiado). */
+let lastMoveKey = null;
+
+/**
+ * Título y lista de la hoja. Solo se rehace si cambia el número de marcados o alguna categoría:
+ * rehacer la lista sin motivo (p. ej. al sincronizar un gasto) le quitaría el foco al teclado.
+ */
+function fillMoveSheet(count, categories) {
+  const key = `${count}|${categories.map((c) => `${c.id}:${c.name}:${c.icon}:${c.color}`).join(',')}`;
+  if (key === lastMoveKey) return;
+  lastMoveKey = key;
+  $('moveTitle').textContent = count === 1 ? 'Mover 1 gasto a…' : `Mover ${count} gastos a…`;
+  $('moveList').innerHTML = categories
+    .map((c) => `<li><button type="button" data-id="${escapeHtml(c.id)}">${categoryItem(c)}</button></li>`)
+    .join('');
+}
+
+export const closeMoveSheet = () => closeBackdrop('moveBg');
+export const isMoveSheetOpen = () => isOpen('moveBg');
 
 /** Si se puede crear otra categoría: ya cargadas y por debajo del máximo. */
 export const canAddCategory = ({ categories }) => categories.status !== 'loading'
@@ -334,7 +391,7 @@ function renderFilterLine(filterName) {
  */
 let lastList = { key: null, loaded: false, ids: new Set() };
 
-function renderList(items, loading, key, filterName, categories) {
+function renderList(items, loading, key, filterName, categories, selection) {
   const list = $('movs');
   const canAnimate = lastList.key === key && lastList.loaded;
   const previousIds = lastList.ids; // se guarda antes de sustituir lastList
@@ -352,8 +409,14 @@ function renderList(items, loading, key, filterName, categories) {
     const d = parseIsoDate(g.date);
     const day = `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3).toLowerCase()}`;
     const pending = g.pending ? ' · <span class="pending">sin sincronizar</span>' : '';
-    return `<div class="mov${isNew(g.id) ? ' enter' : ''}" data-id="${escapeHtml(g.id)}" role="button" tabindex="0" title="Editar">
-      <span class="ico" style="background:${c.color}">${escapeHtml(c.icon)}</span>
+    // Modo selección: la fila es una casilla (Enter/Espacio o un clic la marca) y, marcada, su
+    // icono pasa a ✓ (no se distingue solo por el color).
+    const checked = selection?.has(g.id) ?? false;
+    const role = selection
+      ? `role="checkbox" aria-checked="${checked}"`
+      : 'role="button" title="Editar"';
+    return `<div class="mov${isNew(g.id) ? ' enter' : ''}" data-id="${escapeHtml(g.id)}" ${role} tabindex="0">
+      <span class="ico" style="background:${c.color}">${checked ? '✓' : escapeHtml(c.icon)}</span>
       <span class="mid"><div class="t">${escapeHtml(g.concept)}</div><div class="d">${escapeHtml(c.name)} · ${day}${pending}</div></span>
       <span class="amt">${formatCents(g.amountCents)}</span>
       <button class="del" data-id="${escapeHtml(g.id)}" title="Borrar" aria-label="Borrar">×</button>
@@ -475,9 +538,12 @@ export function pickSheetCategory(category) {
 const isOpen = (id) => $(id).classList.contains('open') && !$(id).classList.contains('closing');
 
 /** Pone al día lo que muestra categorías en las hojas abiertas (las llama render()). */
-function refreshCategoryViews(categories, canAdd) {
+function refreshCategoryViews(categories, canAdd, selectedCount) {
   if (isOpen('sheetBg')) fillCategorySelect(categories, canAdd, $('fCat').dataset.previous);
   if (isOpen('catsBg')) renderCategoriesSheet(categories, canAdd);
+  // "Mover a…": al día con los marcados (la poda puede quitar alguno) y con las categorías (se
+  // puede crear o borrar una en otro dispositivo), como en Android.
+  if (isOpen('moveBg') && selectedCount > 0) fillMoveSheet(selectedCount, categories);
 }
 
 // ---------- Hoja de categorías (lista) ----------

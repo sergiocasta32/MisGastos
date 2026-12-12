@@ -84,6 +84,23 @@ class FakeGastosRepository : GastosRepository {
         write { restored += gasto }
     }
 
+    /** Cada llamada a setCategories, deleteAll y restoreAll, en orden (una entrada por bloque). */
+    val categoriesSet = mutableListOf<Map<String, String>>()
+    val deletedAll = mutableListOf<List<String>>()
+    val restoredAll = mutableListOf<List<Gasto>>()
+
+    override suspend fun setCategories(uid: String, categories: Map<String, String>) {
+        write { categoriesSet += categories }
+    }
+
+    override suspend fun deleteAll(uid: String, ids: List<String>) {
+        write { deletedAll += ids }
+    }
+
+    override suspend fun restoreAll(uid: String, gastos: List<Gasto>) {
+        write { restoredAll += gastos }
+    }
+
     /** Apunta la escritura y después simula la respuesta del servidor. */
     private suspend fun write(record: () -> Unit) {
         record()

@@ -28,7 +28,35 @@
     <string name="gastos_loading">Cargando…</string>
     <string name="gastos_empty">No hay gastos en este periodo.\nPulsa + para añadir el primero.</string>
     <string name="row_not_synced">sin sincronizar</string>
+
+    <!-- Modo selección (varios gastos) -->
+    <string name="row_select">Seleccionar</string>
+    <string name="selection_exit">Salir de la selección</string>
+    <string name="selection_all">Todo</string>
+    <string name="selection_move">Mover a…</string>
+    <string name="selection_delete">Borrar</string>
+    <plurals name="selection_count">
+        <item quantity="one">1 seleccionado</item>
+        <item quantity="many">%1$d seleccionados</item>
+        <item quantity="other">%1$d seleccionados</item>
+    </plurals>
+    <plurals name="move_title">
+        <item quantity="one">Mover 1 gasto a…</item>
+        <item quantity="many">Mover %1$d gastos a…</item>
+        <item quantity="other">Mover %1$d gastos a…</item>
+    </plurals>
     <string name="gastos_deleted">Gasto borrado</string>
+    <!-- Varios a la vez (modo selección). "many" es para cifras enormes en español (CLDR). -->
+    <plurals name="gastos_moved">
+        <item quantity="one">1 gasto movido a %2$s</item>
+        <item quantity="many">%1$d gastos movidos a %2$s</item>
+        <item quantity="other">%1$d gastos movidos a %2$s</item>
+    </plurals>
+    <plurals name="gastos_deleted_many">
+        <item quantity="one">Gasto borrado</item>
+        <item quantity="many">%1$d gastos borrados</item>
+        <item quantity="other">%1$d gastos borrados</item>
+    </plurals>
     <string name="undo">Deshacer</string>
     <string name="gastos_filter_only">Solo %1$s</string>
     <string name="gastos_filter_clear">Quitar filtro</string>
@@ -93,6 +121,9 @@
     <string name="error_save_rejected">El servidor rechazó el gasto. No se ha guardado.</string>
     <string name="error_delete">No se pudo borrar el gasto</string>
     <string name="error_restore">No se pudo recuperar el gasto</string>
+    <string name="error_move_many">No se pudieron mover los gastos</string>
+    <string name="error_delete_many">No se pudieron borrar los gastos</string>
+    <string name="error_restore_many">No se pudieron recuperar los gastos</string>
     <string name="error_load">No se pudieron cargar los gastos</string>
     <string name="error_budget_save">No se pudo guardar el presupuesto</string>
     <string name="error_budget_clear">No se pudo quitar el presupuesto</string>

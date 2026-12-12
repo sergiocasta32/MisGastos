@@ -36,4 +36,17 @@ interface GastosRepository {
 
     /** Vuelve a crear un gasto borrado con su id y su fecha de creación (deshacer). */
     suspend fun restore(uid: String, gasto: Gasto)
+
+    /*
+     * Escrituras de varios gastos a la vez (modo selección), en bloque: cada bloque de hasta 500
+     * se aplica entero o nada. Mismas reglas de espera que las de arriba.
+     */
+
+    /** Cambia la categoría de varios gastos: id del gasto → id de su categoría nueva. */
+    suspend fun setCategories(uid: String, categories: Map<String, String>)
+
+    suspend fun deleteAll(uid: String, ids: List<String>)
+
+    /** Vuelve a crear varios gastos borrados, cada uno con su id y su fecha de creación. */
+    suspend fun restoreAll(uid: String, gastos: List<Gasto>)
 }

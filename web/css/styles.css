@@ -206,6 +206,20 @@ h1{font-family:var(--display);font-size:1.3rem;font-weight:600;margin:0;letter-s
 .mov .amt{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
 .mov .del{background:none;border:none;color:var(--muted);cursor:pointer;font-size:1.05rem;padding:4px;opacity:.6}
 .mov .del:hover{opacity:1;color:var(--danger)}
+
+/* Modo selección: botón "Seleccionar", barra fija bajo la cabecera y filas marcables.
+   --header-h lo pone ui.js con el alto real de la cabecera (que también es fija). */
+.select-btn{margin-left:auto;align-self:center}
+.select-btn[hidden],.select-bar[hidden]{display:none}
+.select-bar{position:sticky;top:calc(var(--header-h, 0px) + env(safe-area-inset-top, 0px));z-index:4;display:flex;align-items:center;gap:8px;padding:8px 0;margin-bottom:6px;background:var(--bg)}
+.select-exit{background:none;border:none;color:var(--fg);font-size:1.1rem;cursor:pointer;min-width:40px;min-height:40px;border-radius:10px}
+.select-exit:focus-visible{outline:2px solid var(--accent)}
+.select-count{flex:1;font-weight:600}
+.mov[aria-checked="true"]{background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+.mov[aria-checked="true"] .ico{background:var(--accent)!important;font-weight:700}
+body.selecting .mov .del{display:none}
+/* Mientras se seleccionan gastos, el "+" y su órbita no se ven (no tapan la lista). */
+body.selecting .fab,body.selecting .fab-orbit,body.selecting .fab-scrim{display:none}
 .pending{color:var(--accent);font-weight:600}
 .empty{text-align:center;color:var(--muted);padding:40px 20px;font-size:.92rem}
 

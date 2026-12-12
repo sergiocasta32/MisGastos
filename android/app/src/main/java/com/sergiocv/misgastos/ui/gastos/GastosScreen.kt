@@ -122,6 +122,31 @@ fun GastosRoute(
                         )
                         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
                     }
+                    is GastosMessage.Moved -> {
+                        val result = snackbarHostState.showSnackbar(
+                            message = resources.getQuantityString(
+                                R.plurals.gastos_moved,
+                                message.count,
+                                message.count,
+                                message.categoryLabel,
+                            ),
+                            actionLabel = resources.getString(R.string.undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.undoMove()
+                    }
+                    is GastosMessage.DeletedMany -> {
+                        val result = snackbarHostState.showSnackbar(
+                            message = resources.getQuantityString(
+                                R.plurals.gastos_deleted_many,
+                                message.count,
+                                message.count,
+                            ),
+                            actionLabel = resources.getString(R.string.undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.undoDeleteMany()
+                    }
                 }
             }
         }
@@ -199,6 +224,23 @@ fun GastosRoute(
             onOpenCategories = { showCategories = true },
             onToggleTheme = onToggleTheme,
             onSignOut = onSignOut,
+            selectionActions = SelectionActions(
+                start = viewModel::startSelection,
+                toggle = viewModel::toggleSelected,
+                selectAll = viewModel::selectAll,
+                exit = viewModel::clearSelection,
+                openMove = viewModel::openMove,
+                delete = viewModel::deleteSelected,
+            ),
+        )
+    }
+
+    if (state.moveSheetOpen) {
+        MoveSheet(
+            count = state.selection.size,
+            categories = state.categories,
+            onPick = viewModel::moveSelected,
+            onDismiss = viewModel::closeMove,
         )
     }
 
@@ -264,12 +306,15 @@ fun GastosScreen(
     onOpenCategories: () -> Unit,
     onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
+    selectionActions: SelectionActions,
 ) {
     // semantics { } no es @Composable: el texto se lee antes, aquí.
     val changeThemeLabel = stringResource(R.string.gastos_change_theme)
     val brand = misGastosColors()
     // "+ Añadir" desplegado (Gasto / Categoría). rememberSaveable: sobrevive al giro.
     var addExpanded by rememberSaveable { mutableStateOf(false) }
+    // En el modo selección, Atrás sale del modo (antes que cerrar la app).
+    BackHandler(enabled = state.selecting, onBack = selectionActions.exit)
     // Box: AddMenu se pinta encima del Scaffold entero (su fondo oscuro tapa también la cabecera).
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -280,7 +325,16 @@ fun GastosScreen(
                 // deja ese hueco por sí sola. Todo lo de dentro, en blanco.
                 CompositionLocalProvider(LocalContentColor provides Color.White) {
                     Column(Modifier.background(brand.headerBrush())) {
-                        TopAppBar(
+                        // Con gastos marcados, la barra de selección ocupa el sitio de la de arriba.
+                        if (state.selecting) {
+                            SelectionBar(
+                                count = state.selection.size,
+                                onExit = selectionActions.exit,
+                                onSelectAll = selectionActions.selectAll,
+                                onMove = selectionActions.openMove,
+                                onDelete = selectionActions.delete,
+                            )
+                        } else TopAppBar(
                             title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Medium) },
                             actions = {
                                 IconButton(
@@ -353,16 +407,21 @@ fun GastosScreen(
                         onClearFilter = onClearFilter,
                         onEdit = onEdit,
                         onBudgetClick = onBudgetClick,
+                        onStartSelection = selectionActions.start,
+                        onToggleSelected = selectionActions.toggle,
                     )
                 }
             }
         }
-        AddMenu(
-            expanded = addExpanded,
-            onExpandedChange = { addExpanded = it },
-            onAddGasto = onAdd,
-            onAddCategory = onAddCategory,
-        )
+        // Mientras se seleccionan gastos, el "+" no se ve (no tapa la lista ni la barra).
+        if (!state.selecting) {
+            AddMenu(
+                expanded = addExpanded,
+                onExpandedChange = { addExpanded = it },
+                onAddGasto = onAdd,
+                onAddCategory = onAddCategory,
+            )
+        }
     }
 }
 

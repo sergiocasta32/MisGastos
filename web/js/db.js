@@ -74,17 +74,40 @@ export function deleteGasto(uid, id) {
  * `gasto` es uno de los de watchGastos. Para las reglas es un "create" normal.
  */
 export function restoreGasto(uid, gasto) {
-  const {
-    id, concept, amountCents, category, date, createdMs,
-  } = gasto;
-  return setDoc(doc(gastosRef(uid), id), {
+  return setDoc(doc(gastosRef(uid), gasto.id), restoredGastoData(gasto));
+}
+
+/** Campos para volver a crear `gasto` tal cual estaba (si no se conocía su creación, la del servidor). */
+function restoredGastoData({
+  concept, amountCents, category, date, createdMs,
+}) {
+  return {
     concept,
     amountCents,
     category,
     date,
     createdAt: createdMs > 0 ? Timestamp.fromMillis(createdMs) : serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
+  };
+}
+
+// ---------- Varios gastos a la vez (modo selección), con batches ----------
+
+/** Cambia la categoría de varios gastos: `changes` es un Map id del gasto → id de categoría. */
+export function setGastoCategories(uid, changes) {
+  return commitInBatches([...changes].map(([id, category]) => (batch) => batch.update(
+    doc(gastosRef(uid), id),
+    { category, updatedAt: serverTimestamp() },
+  )));
+}
+
+export function deleteGastos(uid, ids) {
+  return commitInBatches(ids.map((id) => (batch) => batch.delete(doc(gastosRef(uid), id))));
+}
+
+/** Deshacer un borrado múltiple: los recrea con su id y su fecha de creación. */
+export function restoreGastos(uid, gastos) {
+  return commitInBatches(gastos.map((g) => (batch) => batch.set(doc(gastosRef(uid), g.id), restoredGastoData(g))));
 }
 
 // ---------- Presupuesto mensual: users/{uid}/settings/budget (uno por usuario) ----------
@@ -200,6 +223,21 @@ export async function exportData(uid) {
 const BATCH_LIMIT = 500; // máximo de operaciones por batch en Firestore
 
 /**
+ * Aplica `ops` en batches de BATCH_LIMIT: cada op recibe el batch y le añade su escritura. Cada
+ * batch se aplica entero o nada. Como las demás escrituras, la caché local lo ve al momento; la
+ * promesa solo dice si el servidor lo aceptó.
+ */
+function commitInBatches(ops) {
+  const commits = [];
+  for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + BATCH_LIMIT).forEach((op) => op(batch));
+    commits.push(batch.commit());
+  }
+  return Promise.all(commits);
+}
+
+/**
  * Escribe una copia ya preparada por planImport ({ categories, gastos }) con batches. Primero las
  * categorías (con su id y su fecha de creación) y después los gastos.
  * Gasto con id → set sobre ese documento (reimportar no duplica). Sin id → documento nuevo.
@@ -215,11 +253,5 @@ export function importData(uid, { categories, gastos }) {
       ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     }]),
   ];
-  const commits = [];
-  for (let i = 0; i < writes.length; i += BATCH_LIMIT) {
-    const batch = writeBatch(db);
-    writes.slice(i, i + BATCH_LIMIT).forEach(([ref, data]) => batch.set(ref, data));
-    commits.push(batch.commit());
-  }
-  return Promise.all(commits);
+  return commitInBatches(writes.map(([ref, data]) => (batch) => batch.set(ref, data)));
 }

@@ -24,6 +24,7 @@ import com.sergiocv.misgastos.model.availableYears
 import com.sergiocv.misgastos.model.compareTotals
 import com.sergiocv.misgastos.model.defaultComparedYears
 import com.sergiocv.misgastos.model.parseEurosToCents
+import com.sergiocv.misgastos.model.resolveCategory
 import com.sergiocv.misgastos.model.toggleComparedYear
 import com.sergiocv.misgastos.model.summarize
 import com.sergiocv.misgastos.model.yearSeries
@@ -86,8 +87,25 @@ class GastosViewModel(
      */
     private val userCompared = MutableStateFlow<List<Int>?>(null)
 
-    /** Último gasto borrado, para "Deshacer" (null = no hay nada que deshacer). */
+    /*
+     * Lo que se puede deshacer. Solo hay un Deshacer vivo, el de la última acción: cada acción
+     * (borrar uno, mover varios, borrar varios) pone su copia con remember…() y olvida las otras.
+     */
+
+    /** Último gasto borrado (null = no hay nada que deshacer). */
     private var lastDeleted: Gasto? = null
+
+    /** Último movimiento: id de cada gasto → la categoría que tenía antes (tal cual estaba guardada). */
+    private var lastMoved: Map<String, String>? = null
+
+    /** Últimos gastos borrados a la vez. */
+    private var lastDeletedMany: List<Gasto>? = null
+
+    private fun rememberUndo(deleted: Gasto? = null, moved: Map<String, String>? = null, deletedMany: List<Gasto>? = null) {
+        lastDeleted = deleted
+        lastMoved = moved
+        lastDeletedMany = deletedMany
+    }
 
     /**
      * Categoría elegida en "Por categoría" (null = sin filtro). Vive aquí, fuera de la escucha
@@ -97,6 +115,15 @@ class GastosViewModel(
 
     /** Hoja del presupuesto abierta (null = cerrada). */
     private val budgetEditor = MutableStateFlow<BudgetEditorState?>(null)
+
+    /**
+     * Ids marcados en el modo selección (vacío = fuera del modo). Como el filtro, vive fuera de la
+     * escucha del periodo; pero al cambiar de periodo, vista o usuario se vacía (ver uiState).
+     */
+    private val selectedIds = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Hoja "Mover a…" abierta. */
+    private val moveSheet = MutableStateFlow(false)
 
     /**
      * Presupuesto del usuario en tiempo real. Depende solo del usuario, no del periodo: por eso
@@ -134,11 +161,17 @@ class GastosViewModel(
             // La selección de años comparados es de ESE año: con otro periodo, vuelve a la de por defecto.
             .flatMapLatest { (uid, period) ->
                 userCompared.value = null
+                // Otro periodo u otro usuario: nunca quedan marcados gastos que no se están viendo.
+                selectedIds.value = emptySet()
+                moveSheet.value = false
                 watchPeriod(uid, period)
             }
             .combine(editor) { state, editing -> state.copy(editing = editing) }
             // Después de flatMapLatest: un cambio de periodo no reinicia el filtro.
             .combine(categoryFilter) { state, filter -> state.copy(categoryFilter = keepFilter(state, filter)) }
+            // Después del filtro: la poda usa la lista ya filtrada (listItems).
+            .combine(selectedIds) { state, selected -> state.copy(selection = keepSelection(state, selected)) }
+            .combine(moveSheet) { state, open -> state.copy(moveSheetOpen = open && state.selecting) }
             // También después: cambiar de mes no reabre la escucha del presupuesto.
             .combine(budgetLoad) { state, load -> state.copy(budget = budgetUiState(state, load, today())) }
             .combine(budgetEditor) { state, editing -> state.copy(budgetEditor = editing) }
@@ -191,6 +224,7 @@ class GastosViewModel(
     fun openNewFromShortcut() {
         if (editor.value != null) return
         budgetEditor.value = null
+        clearSelection() // se apunta un gasto: el modo selección se abandona
         editor.value = EditorState(gasto = null)
     }
 
@@ -243,7 +277,7 @@ class GastosViewModel(
     fun delete(gasto: Gasto) {
         val uid = session.currentUid ?: return
         editor.value = null
-        lastDeleted = gasto
+        rememberUndo(deleted = gasto)
         messageChannel.trySend(GastosMessage.Deleted(gasto))
 
         viewModelScope.launch {
@@ -303,6 +337,111 @@ class GastosViewModel(
         return null
     }
 
+    /** Pulsación larga en un gasto: entra en el modo selección con él marcado (no mientras carga). */
+    fun startSelection(gasto: Gasto) {
+        if (uiState.value.loading) return
+        selectedIds.value = setOf(gasto.id)
+    }
+
+    /** En el modo selección, tocar un gasto lo marca o desmarca. */
+    fun toggleSelected(gasto: Gasto) {
+        selectedIds.update { toggleSelection(it, gasto.id) }
+    }
+
+    /** "Todo": marca todos los gastos visibles (con el filtro aplicado) o, si ya lo están, ninguno. */
+    fun selectAll() {
+        val visible = uiState.value.listItems.map { it.id }
+        selectedIds.update { selectAllOrNone(it, visible) }
+    }
+
+    /** Sale del modo selección (✕ o Atrás). */
+    fun clearSelection() {
+        selectedIds.value = emptySet()
+        moveSheet.value = false
+    }
+
+    /** Abre la hoja "Mover a…" (solo con gastos marcados). */
+    fun openMove() {
+        if (selectedIds.value.isNotEmpty()) moveSheet.value = true
+    }
+
+    fun closeMove() {
+        moveSheet.value = false
+    }
+
+    /** Los gastos marcados (de la lista del periodo, en su orden). */
+    private fun selectedGastos(): List<Gasto> {
+        val state = uiState.value
+        return state.summary.items.filter { it.id in state.selection }
+    }
+
+    /**
+     * Mueve todos los marcados a [categoryId] en un bloque, sale del modo y avisa con Deshacer.
+     * No espera al servidor (como el resto de escrituras); si lo rechaza, avisa.
+     */
+    fun moveSelected(categoryId: String) {
+        val uid = session.currentUid ?: return
+        val chosen = selectedGastos()
+        if (chosen.isEmpty()) return
+        val label = resolveCategory(categoryId, uiState.value.categories).label
+
+        clearSelection()
+        // Para deshacer: la categoría que tenía CADA uno (pueden venir de varias).
+        rememberUndo(moved = chosen.associate { it.id to it.categoryId })
+        messageChannel.trySend(GastosMessage.Moved(chosen.size, label))
+        launchWrite(R.string.error_move_many, "Moving expenses failed") {
+            gastos.setCategories(uid, chosen.associate { it.id to categoryId })
+        }
+    }
+
+    /** Borra todos los marcados en un bloque, sin preguntar; sale del modo y avisa con Deshacer. */
+    fun deleteSelected() {
+        val uid = session.currentUid ?: return
+        val chosen = selectedGastos()
+        if (chosen.isEmpty()) return
+
+        clearSelection()
+        rememberUndo(deletedMany = chosen)
+        messageChannel.trySend(GastosMessage.DeletedMany(chosen.size))
+        launchWrite(R.string.error_delete_many, "Deleting expenses failed") {
+            gastos.deleteAll(uid, chosen.map { it.id })
+        }
+        widgets.requestUpdate() // cambia el total del mes
+    }
+
+    /** Deshacer mover: cada gasto vuelve a SU categoría anterior. Una sola vez. */
+    fun undoMove() {
+        val uid = session.currentUid ?: return
+        val previous = lastMoved ?: return
+        lastMoved = null
+        launchWrite(R.string.error_move_many, "Undoing move failed") { gastos.setCategories(uid, previous) }
+    }
+
+    /** Deshacer borrar varios: los vuelve a crear con su id y su fecha. Una sola vez. */
+    fun undoDeleteMany() {
+        val uid = session.currentUid ?: return
+        val deleted = lastDeletedMany ?: return
+        lastDeletedMany = null
+        launchWrite(R.string.error_restore_many, "Restoring expenses failed") { gastos.restoreAll(uid, deleted) }
+        widgets.requestUpdate()
+    }
+
+    /**
+     * La selección que se ve: [selected] sin los gastos que ya no están en la lista (filtro nuevo,
+     * o borrados desde otro dispositivo). Se corrige también [selection], para que quitar luego el
+     * filtro no los vuelva a marcar. Solo con el periodo ya cargado: mientras carga, la lista aún
+     * no es la buena (y al cambiar de periodo la selección ya se vació).
+     */
+    private fun keepSelection(state: GastosUiState, selected: Set<String>): Set<String> {
+        if (selected.isEmpty() || state.loading || state.loadFailed) return selected
+        val pruned = pruneSelection(selected, state.listItems.map { it.id })
+        if (pruned != selected) selectedIds.compareAndSet(selected, pruned)
+        // Se ha salido del modo: la hoja "Mover a…" se cierra de verdad (no solo deja de verse),
+        // o volvería a aparecer sola con la próxima pulsación larga.
+        if (pruned.isEmpty()) moveSheet.value = false
+        return pruned
+    }
+
     /** Abre la hoja del presupuesto con el importe actual (si lo hay) para precargar el campo. */
     fun openBudget() {
         val current = (uiState.value.budget as? BudgetUiState.Set)?.status?.budgetCents
@@ -321,7 +460,7 @@ class GastosViewModel(
         val cents = parseEurosToCents(amountText) ?: return false
         val uid = session.currentUid ?: return false
         budgetEditor.value = null
-        writeBudget(R.string.error_budget_save, "Saving budget failed") { budgets.save(uid, cents) }
+        launchWrite(R.string.error_budget_save, "Saving budget failed") { budgets.save(uid, cents) }
         return true
     }
 
@@ -329,11 +468,11 @@ class GastosViewModel(
     fun clearBudget() {
         val uid = session.currentUid ?: return
         budgetEditor.value = null
-        writeBudget(R.string.error_budget_clear, "Clearing budget failed") { budgets.clear(uid) }
+        launchWrite(R.string.error_budget_clear, "Clearing budget failed") { budgets.clear(uid) }
     }
 
-    /** Lanza la escritura del presupuesto; si el servidor la rechaza, avisa con [errorRes]. */
-    private fun writeBudget(@StringRes errorRes: Int, logText: String, write: suspend () -> Unit) {
+    /** Lanza una escritura sin esperarla; si el servidor la rechaza, avisa con [errorRes]. */
+    private fun launchWrite(@StringRes errorRes: Int, logText: String, write: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 write()
