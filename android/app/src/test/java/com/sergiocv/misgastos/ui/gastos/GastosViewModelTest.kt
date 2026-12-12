@@ -801,6 +801,94 @@ class GastosViewModelTest {
         assertFalse(viewModel.uiState.value.moveSheetOpen)
     }
 
+    /** Con pan (Comida) y luz (Hogar) cargados y los dos marcados. */
+    private suspend fun TestScope.viewModelWithTwoSelected(): GastosViewModel {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz))
+        viewModel.startSelection(pan)
+        viewModel.toggleSelected(luz)
+        return viewModel
+    }
+
+    @Test
+    fun moveSelected_movesAllAndExits() = runTest {
+        val viewModel = viewModelWithTwoSelected()
+        val messages = messagesOf(viewModel)
+        viewModel.openMove()
+
+        viewModel.moveSelected(Category.OCIO.id)
+
+        assertEquals(listOf(mapOf(pan.id to "ocio", luz.id to "ocio")), repository.categoriesSet)
+        val state = viewModel.uiState.value
+        assertFalse(state.selecting)
+        assertFalse(state.moveSheetOpen)
+        assertEquals(listOf(GastosMessage.Moved(2, "Ocio")), messages)
+    }
+
+    @Test
+    fun undoMove_restoresEachPreviousCategory() = runTest {
+        val viewModel = viewModelWithTwoSelected()
+        viewModel.moveSelected(Category.OCIO.id)
+
+        viewModel.undoMove()
+        viewModel.undoMove()
+
+        assertEquals(2, repository.categoriesSet.size)
+        assertEquals(mapOf(pan.id to "comida", luz.id to "casa"), repository.categoriesSet[1])
+    }
+
+    @Test
+    fun deleteSelected_deletesAllAndExits() = runTest {
+        val viewModel = viewModelWithTwoSelected()
+        val messages = messagesOf(viewModel)
+
+        viewModel.deleteSelected()
+
+        assertEquals(listOf(listOf(pan.id, luz.id)), repository.deletedAll.map { it.sorted() })
+        assertFalse(viewModel.uiState.value.selecting)
+        assertEquals(listOf(GastosMessage.DeletedMany(2)), messages)
+        assertEquals(1, widgets.requests)
+    }
+
+    @Test
+    fun undoDeleteMany_restoresAll() = runTest {
+        val viewModel = viewModelWithTwoSelected()
+        viewModel.deleteSelected()
+
+        viewModel.undoDeleteMany()
+        viewModel.undoDeleteMany()
+
+        assertEquals(1, repository.restoredAll.size)
+        assertEquals(setOf(pan, luz), repository.restoredAll[0].toSet())
+        assertEquals(2, widgets.requests)
+    }
+
+    @Test
+    fun undo_onlyLastAction() = runTest {
+        val viewModel = viewModel()
+        repository.resultsFor(month(2025, 3)).emit(listOf(pan, luz, leche))
+        viewModel.delete(leche)
+        viewModel.startSelection(pan)
+
+        viewModel.moveSelected(Category.OCIO.id)
+        viewModel.undoDelete()
+        viewModel.undoMove()
+
+        assertTrue(repository.restored.isEmpty())
+        assertEquals(2, repository.categoriesSet.size)
+    }
+
+    @Test
+    fun moveSelected_serverRejects_sendsError() = runTest {
+        repository.writeError = RuntimeException("sin permiso")
+        val viewModel = viewModelWithTwoSelected()
+        val messages = messagesOf(viewModel)
+
+        viewModel.moveSelected(Category.OCIO.id)
+
+        assertEquals(GastosMessage.Error(R.string.error_move_many), messages.last())
+    }
+
     // ---------- Categorías propias ----------
 
     private val mascotas = Category("custom-1", "Mascotas", 0xFF1F8A8A, "🐶", createdMs = 1)

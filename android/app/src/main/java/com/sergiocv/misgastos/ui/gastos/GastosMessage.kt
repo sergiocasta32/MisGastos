@@ -15,4 +15,10 @@ sealed interface GastosMessage {
 
     /** Se acaba de borrar [gasto]: aviso "Gasto borrado" con la acción Deshacer. */
     data class Deleted(val gasto: Gasto) : GastosMessage
+
+    /** Se acaban de mover [count] gastos a [categoryLabel]: aviso con la acción Deshacer. */
+    data class Moved(val count: Int, val categoryLabel: String) : GastosMessage
+
+    /** Se acaban de borrar [count] gastos a la vez: aviso con la acción Deshacer. */
+    data class DeletedMany(val count: Int) : GastosMessage
 }

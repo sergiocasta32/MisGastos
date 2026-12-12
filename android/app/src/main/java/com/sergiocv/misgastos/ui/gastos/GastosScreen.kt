@@ -122,6 +122,31 @@ fun GastosRoute(
                         )
                         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
                     }
+                    is GastosMessage.Moved -> {
+                        val result = snackbarHostState.showSnackbar(
+                            message = resources.getQuantityString(
+                                R.plurals.gastos_moved,
+                                message.count,
+                                message.count,
+                                message.categoryLabel,
+                            ),
+                            actionLabel = resources.getString(R.string.undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.undoMove()
+                    }
+                    is GastosMessage.DeletedMany -> {
+                        val result = snackbarHostState.showSnackbar(
+                            message = resources.getQuantityString(
+                                R.plurals.gastos_deleted_many,
+                                message.count,
+                                message.count,
+                            ),
+                            actionLabel = resources.getString(R.string.undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.undoDeleteMany()
+                    }
                 }
             }
         }

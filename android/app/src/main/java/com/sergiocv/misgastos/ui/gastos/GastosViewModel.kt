@@ -24,6 +24,7 @@ import com.sergiocv.misgastos.model.availableYears
 import com.sergiocv.misgastos.model.compareTotals
 import com.sergiocv.misgastos.model.defaultComparedYears
 import com.sergiocv.misgastos.model.parseEurosToCents
+import com.sergiocv.misgastos.model.resolveCategory
 import com.sergiocv.misgastos.model.toggleComparedYear
 import com.sergiocv.misgastos.model.summarize
 import com.sergiocv.misgastos.model.yearSeries
@@ -86,8 +87,25 @@ class GastosViewModel(
      */
     private val userCompared = MutableStateFlow<List<Int>?>(null)
 
-    /** Último gasto borrado, para "Deshacer" (null = no hay nada que deshacer). */
+    /*
+     * Lo que se puede deshacer. Solo hay un Deshacer vivo, el de la última acción: cada acción
+     * (borrar uno, mover varios, borrar varios) pone su copia con remember…() y olvida las otras.
+     */
+
+    /** Último gasto borrado (null = no hay nada que deshacer). */
     private var lastDeleted: Gasto? = null
+
+    /** Último movimiento: id de cada gasto → la categoría que tenía antes (tal cual estaba guardada). */
+    private var lastMoved: Map<String, String>? = null
+
+    /** Últimos gastos borrados a la vez. */
+    private var lastDeletedMany: List<Gasto>? = null
+
+    private fun rememberUndo(deleted: Gasto? = null, moved: Map<String, String>? = null, deletedMany: List<Gasto>? = null) {
+        lastDeleted = deleted
+        lastMoved = moved
+        lastDeletedMany = deletedMany
+    }
 
     /**
      * Categoría elegida en "Por categoría" (null = sin filtro). Vive aquí, fuera de la escucha
@@ -259,7 +277,7 @@ class GastosViewModel(
     fun delete(gasto: Gasto) {
         val uid = session.currentUid ?: return
         editor.value = null
-        lastDeleted = gasto
+        rememberUndo(deleted = gasto)
         messageChannel.trySend(GastosMessage.Deleted(gasto))
 
         viewModelScope.launch {
@@ -351,6 +369,63 @@ class GastosViewModel(
         moveSheet.value = false
     }
 
+    /** Los gastos marcados (de la lista del periodo, en su orden). */
+    private fun selectedGastos(): List<Gasto> {
+        val state = uiState.value
+        return state.summary.items.filter { it.id in state.selection }
+    }
+
+    /**
+     * Mueve todos los marcados a [categoryId] en un bloque, sale del modo y avisa con Deshacer.
+     * No espera al servidor (como el resto de escrituras); si lo rechaza, avisa.
+     */
+    fun moveSelected(categoryId: String) {
+        val uid = session.currentUid ?: return
+        val chosen = selectedGastos()
+        if (chosen.isEmpty()) return
+        val label = resolveCategory(categoryId, uiState.value.categories).label
+
+        clearSelection()
+        // Para deshacer: la categoría que tenía CADA uno (pueden venir de varias).
+        rememberUndo(moved = chosen.associate { it.id to it.categoryId })
+        messageChannel.trySend(GastosMessage.Moved(chosen.size, label))
+        launchWrite(R.string.error_move_many, "Moving expenses failed") {
+            gastos.setCategories(uid, chosen.associate { it.id to categoryId })
+        }
+    }
+
+    /** Borra todos los marcados en un bloque, sin preguntar; sale del modo y avisa con Deshacer. */
+    fun deleteSelected() {
+        val uid = session.currentUid ?: return
+        val chosen = selectedGastos()
+        if (chosen.isEmpty()) return
+
+        clearSelection()
+        rememberUndo(deletedMany = chosen)
+        messageChannel.trySend(GastosMessage.DeletedMany(chosen.size))
+        launchWrite(R.string.error_delete_many, "Deleting expenses failed") {
+            gastos.deleteAll(uid, chosen.map { it.id })
+        }
+        widgets.requestUpdate() // cambia el total del mes
+    }
+
+    /** Deshacer mover: cada gasto vuelve a SU categoría anterior. Una sola vez. */
+    fun undoMove() {
+        val uid = session.currentUid ?: return
+        val previous = lastMoved ?: return
+        lastMoved = null
+        launchWrite(R.string.error_move_many, "Undoing move failed") { gastos.setCategories(uid, previous) }
+    }
+
+    /** Deshacer borrar varios: los vuelve a crear con su id y su fecha. Una sola vez. */
+    fun undoDeleteMany() {
+        val uid = session.currentUid ?: return
+        val deleted = lastDeletedMany ?: return
+        lastDeletedMany = null
+        launchWrite(R.string.error_restore_many, "Restoring expenses failed") { gastos.restoreAll(uid, deleted) }
+        widgets.requestUpdate()
+    }
+
     /**
      * La selección que se ve: [selected] sin los gastos que ya no están en la lista (filtro nuevo,
      * o borrados desde otro dispositivo). Se corrige también [selection], para que quitar luego el
@@ -382,7 +457,7 @@ class GastosViewModel(
         val cents = parseEurosToCents(amountText) ?: return false
         val uid = session.currentUid ?: return false
         budgetEditor.value = null
-        writeBudget(R.string.error_budget_save, "Saving budget failed") { budgets.save(uid, cents) }
+        launchWrite(R.string.error_budget_save, "Saving budget failed") { budgets.save(uid, cents) }
         return true
     }
 
@@ -390,11 +465,11 @@ class GastosViewModel(
     fun clearBudget() {
         val uid = session.currentUid ?: return
         budgetEditor.value = null
-        writeBudget(R.string.error_budget_clear, "Clearing budget failed") { budgets.clear(uid) }
+        launchWrite(R.string.error_budget_clear, "Clearing budget failed") { budgets.clear(uid) }
     }
 
-    /** Lanza la escritura del presupuesto; si el servidor la rechaza, avisa con [errorRes]. */
-    private fun writeBudget(@StringRes errorRes: Int, logText: String, write: suspend () -> Unit) {
+    /** Lanza una escritura sin esperarla; si el servidor la rechaza, avisa con [errorRes]. */
+    private fun launchWrite(@StringRes errorRes: Int, logText: String, write: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 write()
