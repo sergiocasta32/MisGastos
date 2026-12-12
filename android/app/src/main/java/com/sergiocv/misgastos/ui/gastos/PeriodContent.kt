@@ -52,6 +52,8 @@ fun PeriodContent(
     onClearFilter: () -> Unit,
     onEdit: (Gasto) -> Unit,
     onBudgetClick: () -> Unit,
+    onStartSelection: (Gasto) -> Unit,
+    onToggleSelected: (Gasto) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val summary = state.summary
@@ -126,11 +128,15 @@ fun PeriodContent(
             }
         } else {
             items(items, key = { it.id }) { gasto ->
+                // En el modo selección, tocar marca o desmarca: nunca abre la hoja de edición.
                 GastoRow(
                     gasto = gasto,
                     category = state.categoryOf(gasto),
-                    onClick = { onEdit(gasto) },
+                    onClick = { if (state.selecting) onToggleSelected(gasto) else onEdit(gasto) },
                     modifier = rowAnimation(rowsReady).padding(horizontal = 16.dp, vertical = 3.dp),
+                    selecting = state.selecting,
+                    selected = gasto.id in state.selection,
+                    onLongClick = { if (state.selecting) onToggleSelected(gasto) else onStartSelection(gasto) },
                 )
             }
         }

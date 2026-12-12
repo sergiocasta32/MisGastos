@@ -1,7 +1,7 @@
 package com.sergiocv.misgastos.ui.gastos
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -39,17 +41,38 @@ private val IconShape = RoundedCornerShape(12.dp)
  * Un movimiento, como tarjeta: icono de la categoría, concepto, "Hogar · 5 dic" e importe.
  * El clic se recibe aquí (y no en [modifier]) para aplicarlo DESPUÉS de recortar la forma:
  * así el efecto de pulsación respeta las esquinas redondeadas.
+ *
+ * Modo selección: [onLongClick] (mantener pulsado) lo empieza; con [selecting], la fila dice a
+ * TalkBack si está marcada, y marcada ([selected]) lleva el fondo teñido y una ✓ en lugar del
+ * icono (no se distingue solo por el color).
  */
 @Composable
-fun GastoRow(gasto: Gasto, category: Category, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun GastoRow(
+    gasto: Gasto,
+    category: Category,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+) {
     val notSynced = stringResource(R.string.row_not_synced)
+    val selectLabel = stringResource(R.string.row_select)
+    val mark = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier
             .fillMaxWidth()
             .shadow(2.dp, CardShape)
             .clip(CardShape)
             .background(misGastosColors().card)
-            .clickable(onClick = onClick)
+            .then(if (selected) Modifier.background(mark.copy(alpha = 0.14f)) else Modifier)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                // TalkBack: "toca dos veces y mantén pulsado para Seleccionar".
+                onLongClickLabel = if (onLongClick != null) selectLabel else null,
+            )
+            .then(if (selecting) Modifier.semantics { this.selected = selected } else Modifier)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -57,10 +80,10 @@ fun GastoRow(gasto: Gasto, category: Category, onClick: () -> Unit, modifier: Mo
         Box(
             Modifier
                 .size(36.dp)
-                .background(Color(category.colorArgb), IconShape),
+                .background(if (selected) mark else Color(category.colorArgb), IconShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(category.icon, color = Color.White)
+            Text(if (selected) "✓" else category.icon, color = Color.White, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f)) {
             Text(
