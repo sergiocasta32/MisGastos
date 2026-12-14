@@ -15,7 +15,10 @@ service cloud.firestore {
       // Para abrir la app a cualquiera, haz que devuelva true; para dar acceso
       // a otra persona, añade su uid a la lista. Luego: firebase deploy --only firestore:rules
       function canWrite() {
-        return request.auth.uid in ['sE0C2kFdC1OZaKWKdVWrrQelvEf1'];
+        return request.auth.uid in [
+          'sE0C2kFdC1OZaKWKdVWrrQelvEf1', // propietario
+          'cWXNBfeCN8UiiJEIBCYjroYtRic2'  // hermano
+        ];
       }
 
       match /gastos/{gastoId} {
