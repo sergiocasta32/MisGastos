@@ -10,9 +10,9 @@ al momento, y al revés.
 
 Para qué sirve:
 
-1. **Uso real**: el dueño (y después su familia) apunta gastos desde el móvil.
+1. **Uso real**: apuntar gastos desde el móvil (primero uso propio y después la familia).
 2. **Portfolio**: demostrar Kotlin + Compose + MVVM + Firebase con código limpio.
-3. **Aprendizaje**: el dueño está reforzando fundamentos y arquitectura; el código
+3. **Aprendizaje**: el proyecto sirve para reforzar fundamentos y arquitectura; el código
    debe ser fácil de leer y explicar, sin "magia" innecesaria.
 
 ## Objetivos
@@ -32,7 +32,7 @@ Para qué sirve:
   mismos, así que la copia de seguridad de la web lo cubre todo).
 - Publicar en Google Play.
 - Versión final firmada (APK para la familia). En la v1 solo se usa la **versión de
-  depuración** instalada desde Android Studio en el móvil del dueño, y solo se
+  depuración** instalada desde Android Studio en el móvil personal, y solo se
   registra la huella SHA-1 de depuración. La versión final (llave `.jks`, su SHA-1 y
   pruebas con R8 activado) será un paso aparte cuando la app esté estable y la
   familia tenga permiso de escritura.
@@ -43,7 +43,7 @@ Para qué sirve:
 - Que el modelo diverja de la web: otros nombres de campo, euros en `Double`,
   fechas con zona horaria o categorías distintas.
 - Que la UI se quede bloqueada esperando al servidor al guardar sin conexión.
-- Arquitectura opaca que el dueño no pueda explicar línea a línea.
+- Arquitectura opaca que no se pueda explicar línea a línea.
 
 ## Restricciones
 
@@ -62,14 +62,14 @@ Para qué sirve:
 ## Enfoques considerados
 
 **Alcance**
-- **A · Paridad con la web y aspecto de la maqueta** ← *elegido por el dueño*.
+- **A · Paridad con la web y aspecto de la maqueta** ← *elegido*.
   Es una pantalla principal más una hoja para añadir o editar, así que hay menos
   piezas y se llega antes a una app usable.
 - B · La maqueta al pie de la letra (3 pestañas + buscador). Descartado: Inicio y
   Resumen se solapan, y el buscador sería una funcionalidad nueva solo en Android.
 
 **Inyección de dependencias**
-- **Manual con un `AppContainer`** ← *elegido por el dueño*. Son unas 20–30 líneas
+- **Manual con un `AppContainer`** ← *elegido*. Son unas 20–30 líneas
   visibles que enseñan lo que Hilt automatiza y bastan para 1 ViewModel y 2
   repositorios. Migrar a Hilt más adelante es un buen ejercicio.
 - Hilt. Descartado por ahora: más configuración (plugin, KSP, `Application`
@@ -184,7 +184,7 @@ y los repositorios; los ViewModels se construyen con un ViewModelProvider.Factor
 - Lógica pura (parseo, formato, rangos de periodo, validación, ordenación y
   desglose) en funciones sin Android, con **tests unitarios JUnit**.
 
-### Configuración en Firebase (pasos manuales, con OK del dueño)
+### Configuración en Firebase (pasos manuales en la consola)
 
 1. Consola de Firebase → proyecto → añadir app Android con
    `com.sergiocv.misgastos` y la **huella SHA-1 de depuración** del equipo.
@@ -194,12 +194,11 @@ y los repositorios; los ViewModels se construyen con un ViewModelProvider.Factor
 
 ## Forma de trabajo
 
-- **Compilar y ejecutar tests lo hace el dueño desde Android Studio** (nunca
-  `gradlew` desde la terminal). El plan va en pasos pequeños; cada uno termina en
-  "compila / ejecuta los tests en Android Studio y cuenta el resultado".
-- El desarrollador escribe el código y lo explica. De vez en cuando deja una parte
-  sencilla para que la escriba el dueño (por ejemplo, un par de tests de la lógica
-  pura) y la revisa después, sin frenar el avance.
+- **Compilar y ejecutar tests se hace desde Android Studio** (nunca `gradlew`
+  desde la terminal). El plan va en pasos pequeños; cada uno termina compilando y
+  ejecutando los tests en Android Studio.
+- Algunas partes sencillas (por ejemplo, un par de tests de la lógica pura) se
+  escriben a mano como práctica y se revisan después, sin frenar el avance.
 
 ## Decisiones que se dejan al desarrollador
 

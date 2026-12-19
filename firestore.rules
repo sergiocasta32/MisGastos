@@ -17,7 +17,7 @@ service cloud.firestore {
       function canWrite() {
         return request.auth.uid in [
           'sE0C2kFdC1OZaKWKdVWrrQelvEf1', // propietario
-          'cWXNBfeCN8UiiJEIBCYjroYtRic2'  // hermano
+          'cWXNBfeCN8UiiJEIBCYjroYtRic2'  // segunda cuenta
         ];
       }
 
